@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.patches  # noqa: E402,F401
+import matplotlib.ticker  # noqa: E402,F401
 
 matplotlib.use("Agg")  # non-interactive backend: charts are saved to files only
 import matplotlib.pyplot as plt  # noqa: E402
@@ -204,7 +206,113 @@ def part2_basics(log, emp, facts):
                  f"{avg_emp_each:.2f} averaging each employee's own per-active-day average.")
 
 
-PARTS = [part2_basics]
+def part3_employee_logins(log, emp, facts):
+    """Part 3 (piece 1): successful and failed logins for every employee.
+
+    Join: employees LEFT JOIN per-username log counts, so every employee appears
+    (including those with no logins) and non-employee usernames (e.g. Admin) do not.
+    Only the two count columns are filled with 0, per the handout's "(0 if none)".
+    """
+    counts = (
+        log.groupby(["UserName", "LoginSuccess"]).size()
+        .unstack(fill_value=0)
+        .reindex(columns=["Success", "Failure"], fill_value=0)
+        .rename(columns={"Success": "SuccessfulLogins", "Failure": "FailedLogins"})
+        .reset_index()
+    )
+    out = emp[["UserName", "FirstName", "LastName"]].merge(
+        counts, on="UserName", how="left", validate="one_to_one"
+    )
+    out["EmployeeName"] = out["FirstName"] + " " + out["LastName"]
+    out[["SuccessfulLogins", "FailedLogins"]] = (
+        out[["SuccessfulLogins", "FailedLogins"]].fillna(0).astype(int)
+    )
+    out = out[["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]]
+    out = out.sort_values(
+        ["SuccessfulLogins", "UserName"], ascending=[False, True], kind="mergesort"
+    ).reset_index(drop=True)
+
+    # Checks: one row per employee, and only non-employee attempts left out.
+    if len(out) != len(emp) or out["UserName"].duplicated().any():
+        sys.exit("ERROR: employee_logins row count does not equal one row per employee.")
+    non_emp_attempts = int((~log["UserName"].isin(emp["UserName"])).sum())
+    csv_attempts = int(out["SuccessfulLogins"].sum() + out["FailedLogins"].sum())
+    if csv_attempts != len(log) - non_emp_attempts:
+        sys.exit("ERROR: employee_logins attempt total does not reconcile to the log.")
+
+    name = save_csv(out, "employee_logins.csv")
+    active = int(((out["SuccessfulLogins"] + out["FailedLogins"]) > 0).sum())
+    facts.add(3, "### Employee login totals")
+    facts.add(3, f"`{name}`: **{len(out):,} rows** (one per employee in employee_data.csv; "
+                 "employees LEFT JOIN log, so employees with no logins show 0 / 0).\n\n"
+                 f"- Employees with at least one attempt: {active:,}\n"
+                 f"- Employees with no attempts in the log: {len(out) - active:,}\n"
+                 f"- Attempts covered: {csv_attempts:,} = {len(log):,} total minus "
+                 f"{non_emp_attempts:,} by usernames not in employee_data.csv")
+
+
+def part3_failure_rates(log, emp, facts):
+    """Part 3 (piece 2): failure rate for every username in the log (employee or not)."""
+    rates = (
+        log.assign(IsFailure=log["LoginSuccess"] == "Failure")
+        .groupby("UserName")["IsFailure"]
+        .agg(TotalAttempts="size", FailedAttempts="sum")
+        .reset_index()
+    )
+    rates["FailedAttempts"] = rates["FailedAttempts"].astype(int)
+    rates["FailureRate"] = rates["FailedAttempts"] / rates["TotalAttempts"]
+    rates["IsEmployee"] = rates["UserName"].isin(emp["UserName"]).map({True: "Yes", False: "No"})
+    rates = rates.sort_values(
+        ["FailureRate", "TotalAttempts", "UserName"],
+        ascending=[False, False, True], kind="mergesort",
+    ).reset_index(drop=True)
+    top = rates.head(15)
+
+    overall = (log["LoginSuccess"] == "Failure").mean()
+    median = rates["FailureRate"].median()
+
+    # Chart A: horizontal bars of the top 15, colored by employee vs. non-employee
+    plot = top.iloc[::-1]  # highest rate at the top
+    colors = ["#C44E52" if e == "No" else "#4C72B0" for e in plot["IsEmployee"]]
+    fig, ax = plt.subplots(figsize=(9, 6))
+    bars = ax.barh(plot["UserName"], plot["FailureRate"] * 100, color=colors)
+    ax.bar_label(
+        bars,
+        labels=[f"{r * 100:.1f}%  ({f:,} / {t:,})" for r, f, t in
+                zip(plot["FailureRate"], plot["FailedAttempts"], plot["TotalAttempts"])],
+        padding=3, fontsize=8,
+    )
+    ax.axvline(overall * 100, color="gray", linestyle="--", linewidth=1)
+    ax.text(overall * 100, 1.005, f"overall {overall * 100:.2f}%", color="gray",
+            fontsize=8, ha="center", va="bottom", transform=ax.get_xaxis_transform())
+    ax.set_title("Top 15 usernames by login failure rate", pad=16)
+    ax.set_xlim(0, 125)
+    ax.set_xlabel("Failure rate (%)  -  label shows failed / total attempts")
+    ax.legend(
+        handles=[matplotlib.patches.Patch(color="#4C72B0", label="Matches an employee"),
+                 matplotlib.patches.Patch(color="#C44E52", label="Not in employee_data.csv")],
+        loc="lower right", fontsize=8,
+    )
+    chart = save_chart(fig, "part3_failure_rates")
+
+    table = ["| Rank | UserName | Total attempts | Failed | Failure rate | Employee? |",
+             "|---:|---|---:|---:|---:|---|"]
+    table += [
+        f"| {i} | {r.UserName} | {r.TotalAttempts:,} | {r.FailedAttempts:,} | "
+        f"{r.FailureRate * 100:.2f}% | {r.IsEmployee} |"
+        for i, r in enumerate(top.itertuples(), start=1)
+    ]
+    facts.add(3, "### Username failure rates (top 15)")
+    facts.add(3, f"All {len(rates):,} usernames that appear in the log, whether or not they match "
+                 "an employee. Failure rate = failed ÷ total attempts. Sorted by failure rate, "
+                 "then total attempts, then UserName.\n\n"
+                 f"For comparison: overall failure rate {overall * 100:.2f}%; "
+                 f"median username {median * 100:.2f}%.")
+    facts.add(3, "\n".join(table))
+    facts.add(3, f"![Top 15 usernames by login failure rate]({chart})")
+
+
+PARTS = [part2_basics, part3_employee_logins, part3_failure_rates]
 
 
 # ---------------------------------------------------------------------------

@@ -32,7 +32,39 @@ Other definitions, for transparency: 19.64 including `Admin`; 19.51 averaging ea
 
 ## Part 3 - Employee analysis
 
-_Not computed yet._
+### Employee login totals
+
+`employee_logins.csv`: **1,474 rows** (one per employee in employee_data.csv; employees LEFT JOIN log, so employees with no logins show 0 / 0).
+
+- Employees with at least one attempt: 471
+- Employees with no attempts in the log: 1,003
+- Attempts covered: 1,290,903 = 1,292,180 total minus 1,277 by usernames not in employee_data.csv
+
+### Username failure rates (top 15)
+
+All 472 usernames that appear in the log, whether or not they match an employee. Failure rate = failed ÷ total attempts. Sorted by failure rate, then total attempts, then UserName.
+
+For comparison: overall failure rate 19.85%; median username 18.69%.
+
+| Rank | UserName | Total attempts | Failed | Failure rate | Employee? |
+|---:|---|---:|---:|---:|---|
+| 1 | Admin | 1,277 | 1,277 | 100.00% | No |
+| 2 | EJeanneau51 | 10,526 | 8,630 | 81.99% | Yes |
+| 3 | ABragger43 | 2,504 | 1,429 | 57.07% | Yes |
+| 4 | LEvennett22 | 1,473 | 786 | 53.36% | Yes |
+| 5 | MVedeniktov67 | 2,569 | 1,218 | 47.41% | Yes |
+| 6 | GDunstone64 | 2,580 | 1,215 | 47.09% | Yes |
+| 7 | MCowdray63 | 1,239 | 570 | 46.00% | Yes |
+| 8 | EMaclaine19 | 2,235 | 1,008 | 45.10% | Yes |
+| 9 | SSpeariett40 | 1,320 | 580 | 43.94% | Yes |
+| 10 | EDoveston85 | 4,220 | 1,748 | 41.42% | Yes |
+| 11 | JGuerra86 | 2,266 | 928 | 40.95% | Yes |
+| 12 | WDeller12 | 1,643 | 654 | 39.81% | Yes |
+| 13 | ZGirodias96 | 2,090 | 816 | 39.04% | Yes |
+| 14 | LMaylor89 | 1,356 | 510 | 37.61% | Yes |
+| 15 | MForrestor62 | 1,161 | 427 | 36.78% | Yes |
+
+![Top 15 usernames by login failure rate](charts/part3_failure_rates.png)
 
 ## Part 4 - Data integrity
 
