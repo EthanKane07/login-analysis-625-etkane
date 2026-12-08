@@ -268,6 +268,69 @@ Baseline: mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, exc
 
 Data: `holiday_summary.csv`.
 
+### Independence Day follow-up
+
+Baseline Mondays: the 28 Mondays in the data other than the three Monday holidays.
+
+**Distinct users:** 73 on July 4 vs. an average of 412.8 per baseline Monday.
+
+**Top 10 users by July 4 attempts** (each user's baseline = attempts on the 28 baseline Mondays ÷ 28):
+
+| UserName | Employee? | July 4 attempts | Successes | Failures | Baseline-Monday avg | Difference |
+|---|---|---:|---:|---:|---:|---:|
+| EJeanneau51 | Yes | 8,445 | 1 | 8,444 | 13.36 | 8,431.64 |
+| CBeames92 | Yes | 3 | 2 | 1 | 38.61 | -35.61 |
+| NLax62 | Yes | 3 | 2 | 1 | 64.11 | -61.11 |
+| ABruckmann49 | Yes | 2 | 1 | 1 | 17.04 | -15.04 |
+| AEnbury35 | Yes | 2 | 2 | 0 | 45.39 | -43.39 |
+| BStrand12 | Yes | 2 | 2 | 0 | 24.04 | -22.04 |
+| DNoakes91 | Yes | 2 | 2 | 0 | 15.14 | -13.14 |
+| ETupman99 | Yes | 2 | 2 | 0 | 44.25 | -42.25 |
+| HMacMenamin51 | Yes | 2 | 1 | 1 | 44.93 | -42.93 |
+| JBlakemore80 | Yes | 2 | 2 | 0 | 30.96 | -28.96 |
+
+Full list (73 users): `holiday_july4_users.csv`.
+
+**By hour of day:**
+
+| Hour | July 4 | Avg baseline Monday |
+|---:|---:|---:|
+| 00 | 0 | 0.0 |
+| 01 | 0 | 0.0 |
+| 02 | 0 | 0.0 |
+| 03 | 0 | 0.0 |
+| 04 | 2,940 | 0.0 |
+| 05 | 3,601 | 33.5 |
+| 06 | 1,906 | 113.4 |
+| 07 | 1 | 229.1 |
+| 08 | 5 | 509.9 |
+| 09 | 5 | 842.4 |
+| 10 | 15 | 897.5 |
+| 11 | 12 | 878.0 |
+| 12 | 7 | 851.9 |
+| 13 | 8 | 780.9 |
+| 14 | 7 | 721.5 |
+| 15 | 9 | 592.9 |
+| 16 | 5 | 464.3 |
+| 17 | 2 | 355.0 |
+| 18 | 2 | 267.6 |
+| 19 | 5 | 198.3 |
+| 20 | 2 | 146.1 |
+| 21 | 0 | 90.8 |
+| 22 | 0 | 71.4 |
+| 23 | 1 | 50.2 |
+
+![Independence Day logins by hour vs. an average baseline Monday](charts/part5_july4_by_hour.png)
+
+**Date-shift test** (the days either side of July 4, each vs. the average of its own weekday, excluding holidays and the day itself):
+
+| Day | Attempts | Same-weekday baseline | Baseline days | % of baseline |
+|---|---:|---:|---:|---:|
+| Fri 2022-07-01 | 8,170 | 8,007.0 | 29 | 102.04% |
+| Tue 2022-07-05 | 8,431 | 8,122.9 | 30 | 103.79% |
+
+**LogEntry gaps on July 4:** 0 of 418 gaps have a neighbor entry dated 2022-07-04.
+
 ## Part 6 - Travel distance
 
 _Not computed yet._
