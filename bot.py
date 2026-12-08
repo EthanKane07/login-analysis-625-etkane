@@ -432,8 +432,54 @@ def part3_stale_accounts(log, emp, facts):
                  + "\n".join(table))
 
 
+def part3_unmatched_usernames(log, emp, facts):
+    """Part 3 (piece 5): attempts by usernames not in employee_data.csv.
+
+    Join: log ANTI-JOIN employees (keep only log rows with no matching UserName).
+    """
+    is_emp = log["UserName"].isin(emp["UserName"])
+    unmatched = log[~is_emp]
+    n_total = len(unmatched)
+    n_success = int((unmatched["LoginSuccess"] == "Success").sum())
+    n_failure = int((unmatched["LoginSuccess"] == "Failure").sum())
+    if n_success + n_failure != n_total:
+        sys.exit("ERROR: unmatched successes + failures do not equal the unmatched total.")
+
+    by_user = (unmatched["UserName"].value_counts()
+               .rename_axis("UserName").reset_index(name="Attempts")
+               .sort_values(["Attempts", "UserName"], ascending=[False, True], kind="mergesort"))
+    by_country = (unmatched.loc[unmatched["LoginSuccess"] == "Failure", "Country"]
+                  .value_counts().rename_axis("Country").reset_index(name="Failures")
+                  .sort_values(["Failures", "Country"], ascending=[False, True], kind="mergesort"))
+    if int(by_country["Failures"].sum()) != n_failure:
+        sys.exit("ERROR: failures by country do not add up to the unmatched failure count.")
+
+    # Optional context: how much of the foreign (non-US, non-North Korea) activity is unmatched
+    foreign = log[~log["Country"].isin(["United States", "North Korea"])]
+    foreign_unmatched = int((~foreign["UserName"].isin(emp["UserName"])).sum())
+    nk = log[log["Country"] == "North Korea"]
+    nk_unmatched = int((~nk["UserName"].isin(emp["UserName"])).sum())
+    nk_admin = int((nk["UserName"] == "Admin").sum())
+
+    user_list = ", ".join(f"`{r.UserName}` ({r.Attempts:,})" for r in by_user.itertuples())
+    table = ["| Country | Failed attempts |", "|---|---:|"]
+    table += [f"| {r.Country} | {r.Failures:,} |" for r in by_country.itertuples()]
+    table += [f"| **Total ({len(by_country)} countries)** | **{n_failure:,}** |"]
+
+    facts.add(3, "### Login attempts by usernames not in the employee file")
+    facts.add(3, "Log ANTI-JOIN employees: log rows whose UserName does not appear in "
+                 "employee_data.csv.\n\n"
+                 f"- **Unmatched attempts:** {n_total:,} (by username: {user_list})\n"
+                 f"- **Succeeded:** {n_success:,} | **Failed:** {n_failure:,}")
+    facts.add(3, "**Unmatched failures by country:**\n\n" + "\n".join(table))
+    facts.add(3, f"Context: {foreign_unmatched:,} of {len(foreign):,} attempts from outside the "
+                 "United States and North Korea are by usernames not in the employee file.\n\n"
+                 f"North Korea: {len(nk):,} attempts in the log; {nk_admin:,} of them are from "
+                 f"Admin and {nk_unmatched:,} are by any username not in the employee file.")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
-         part3_stale_accounts]
+         part3_stale_accounts, part3_unmatched_usernames]
 
 
 # ---------------------------------------------------------------------------
