@@ -1081,9 +1081,155 @@ def part6_travel(log, emp, facts):
     facts.add(6, f"![Consecutive U.S. logins: distance vs. time between them]({chart})")
 
 
+MIN_FAIL_RUN = 5       # failures in a row before a success
+USUAL_IP_PCT = 1.0     # an IP is "usual" if it carries >= 1% of the user's other logins
+
+
+def part7_exploration(log, emp, facts):
+    """Part 7: successes that follow 5+ consecutive failures, and whether the IP changed.
+
+    Admin is excluded: it never succeeds, so it cannot take part in a failures-then-success check.
+    """
+    s = (log[log["UserName"] != "Admin"]
+         .sort_values(["UserName", "LoginDateTime", "LogEntry"], kind="mergesort")
+         .reset_index(drop=True))
+    same_user = s["UserName"] == s["UserName"].shift(1)
+    ip_changed = s["IPAddress"] != s["IPAddress"].shift(1)
+    is_fail = (s["LoginSuccess"] == "Failure").astype(int)
+    run_id = ((~same_user) | (is_fail == 0)).cumsum()
+    run_len = is_fail.groupby(run_id).cumsum()
+    prev_run = run_len.shift(1).where(same_user, 0).fillna(0).astype(int)
+    is_success = is_fail == 0
+
+    # Rates for the chart: (a) any consecutive attempts, (b) success after success,
+    # (c) success after MIN_FAIL_RUN+ failures
+    a_mask = same_user
+    b_mask = is_success & same_user & (prev_run == 0)
+    c_mask = is_success & (prev_run >= MIN_FAIL_RUN)
+    rates = []
+    for label, m in [("(a) Any two consecutive\nattempts by a user", a_mask),
+                     ("(b) Success right after\na success", b_mask),
+                     (f"(c) Success right after\n{MIN_FAIL_RUN}+ failures", c_mask)]:
+        n, k = int(m.sum()), int((m & ip_changed).sum())
+        rates.append((label, k, n, k / n * 100))
+    if any(not (0 <= r[3] <= 100) for r in rates):
+        sys.exit("ERROR: an IP-change rate is outside 0-100%.")
+
+    # Detail for each success after a run of failures where the IP changed
+    ip_counts = s.groupby(["UserName", "IPAddress"]).size()
+    user_counts = s["UserName"].value_counts()
+    rows = []
+    for i in s.index[c_mask & ip_changed]:
+        succ, k = s.loc[i], int(prev_run[i])
+        run = s.loc[i - k:i - 1]
+        last = s.loc[i - 1]
+        u = succ["UserName"]
+        succ_share = (ip_counts[(u, succ["IPAddress"])] - 1) / (user_counts[u] - 1) * 100
+        fail_on_ip = int((run["IPAddress"] == last["IPAddress"]).sum())
+        fail_share = ((ip_counts[(u, last["IPAddress"])] - fail_on_ip) / (user_counts[u] - k) * 100
+                      if user_counts[u] > k else 0.0)
+        rows.append({
+            "UserName": u,
+            "Date": succ["Date"].strftime("%Y-%m-%d"),
+            "RunLength": k,
+            "RunIPs": int(run["IPAddress"].nunique()),
+            "LastFailLogEntry": int(last["LogEntry"]),
+            "SuccessLogEntry": int(succ["LogEntry"]),
+            "LastFailIP": last["IPAddress"],
+            "SuccessIP": succ["IPAddress"],
+            "MinutesGap": round((succ["LoginDateTime"] - last["LoginDateTime"]).total_seconds() / 60, 1),
+            "SuccessIPSharePct": round(succ_share, 2),
+            "FailIPSharePct": round(fail_share, 2),
+            "FailState": last["State"],
+            "SuccessState": succ["State"],
+            "FailCountry": last["Country"],
+            "SuccessCountry": succ["Country"],
+        })
+    cases = pd.DataFrame(rows)
+    cases["Exception"] = ((cases["SuccessIPSharePct"] < USUAL_IP_PCT)
+                          | (cases["FailIPSharePct"] < USUAL_IP_PCT)
+                          | (cases["FailCountry"] != cases["SuccessCountry"]))
+    cases = cases.sort_values(["UserName", "SuccessLogEntry"], kind="mergesort").reset_index(drop=True)
+
+    n_cases, n_changed = rates[2][2], len(cases)
+    if n_changed > n_cases or (cases["RunLength"] < MIN_FAIL_RUN).any() or (cases["MinutesGap"] < 0).any():
+        sys.exit("ERROR: Part 7 IP-change cases failed a consistency check.")
+    name = save_csv(cases, "failure_run_ip_changes.csv")
+
+    # Chart: what normal looks like
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    colors = ["#BBBBBB", "#BBBBBB", "#4C72B0"]
+    bars = ax.bar([r[0] for r in rates], [r[3] for r in rates], color=colors, width=0.55)
+    ax.bar_label(bars, labels=[f"{r[3]:.1f}%\n({r[1]:,} of {r[2]:,})" for r in rates],
+                 padding=3, fontsize=9)
+    ax.set_ylabel("Logins where the IP changed (%)")
+    ax.set_ylim(0, max(r[3] for r in rates) * 1.35)
+    ax.set_title("IP change rate: after a run of failures vs. normal")
+    ax.tick_params(axis="x", labelsize=9)
+    chart = save_chart(fig, "part7_ip_change_rate")
+
+    # FACTS.md
+    multi = cases["UserName"].value_counts()
+    multi_txt = ", ".join(f"{u} ({c})" for u, c in multi[multi >= 2].items()) or "none"
+    exc = cases[cases["Exception"]]
+    if len(exc) == 1 and exc.iloc[0]["UserName"] == "EJeanneau51" and exc.iloc[0]["Date"] == "2022-07-04":
+        e = exc.iloc[0]
+        exc_txt = (f"**Single exception:** EJeanneau51 on 2022-07-04 ({e.RunLength:,} failures from "
+                   f"{e.FailCountry}, then a success from {e.SuccessState}, {e.SuccessCountry}, "
+                   f"{e.MinutesGap:,.0f} minutes later). This activity is covered in Part 5.")
+    elif len(exc) == 0:
+        exc_txt = "**Exceptions:** none."
+    else:
+        exc_txt = "**Exceptions:** " + "; ".join(
+            f"{r.UserName} on {r.Date} ({r.FailCountry} to {r.SuccessCountry}, success IP share "
+            f"{r.SuccessIPSharePct:.2f}%, failure IP share {r.FailIPSharePct:.2f}%)" for r in exc.itertuples())
+
+    low = cases.assign(MinShare=cases[["SuccessIPSharePct", "FailIPSharePct"]].min(axis=1)).sort_values(
+        ["MinShare", "UserName", "SuccessLogEntry"], kind="mergesort").head(10)
+    low_tbl = ["| UserName | Date | Failures in run | Minutes gap | Success IP share | Failure IP share "
+               "| Fail state | Success state |",
+               "|---|---|---:|---:|---:|---:|---|---|"]
+    low_tbl += [f"| {r.UserName} | {r.Date} | {r.RunLength:,} | {r.MinutesGap:,.1f} | "
+                f"{r.SuccessIPSharePct:.2f}% | {r.FailIPSharePct:.2f}% | {r.FailState} | {r.SuccessState} |"
+                for r in low.itertuples()]
+    g = cases["MinutesGap"]
+
+    facts.add(7, "### Failures followed by a success from a different IP")
+    facts.add(7, f"Method: all attempts sorted by UserName, LoginDateTime, LogEntry (Admin excluded: it "
+                 f"never succeeds). A case is a successful login right after {MIN_FAIL_RUN} or more "
+                 "consecutive failures by the same user. \"IP changed\" means the success IP differs from "
+                 "the last failure's IP. An IP is \"usual\" for a user if it carries at least "
+                 f"{USUAL_IP_PCT:.0f}% of that user's other logins (excluding the success itself, or the "
+                 "run's own failures for the failure IP). An exception is a case where either IP is not "
+                 "usual or the countries differ.")
+    facts.add(7, f"- Successes after {MIN_FAIL_RUN}+ consecutive failures: **{n_cases:,}**\n"
+                 f"- Of those, IP changed: **{n_changed:,}** ({n_changed / n_cases * 100:.1f}%), by "
+                 f"{cases['UserName'].nunique()} users on {cases['Date'].nunique()} dates\n"
+                 f"- Minutes from last failure to success: min {g.min():,.1f}, median {g.median():,.1f}, "
+                 f"max {g.max():,.1f}\n"
+                 f"- Success IP is a usual IP: {int((cases['SuccessIPSharePct'] >= USUAL_IP_PCT).sum())} of "
+                 f"{n_changed} (share of the user's other logins: {cases['SuccessIPSharePct'].min():.2f}% "
+                 f"to {cases['SuccessIPSharePct'].max():.2f}%)\n"
+                 f"- Failure IP is a usual IP: {int((cases['FailIPSharePct'] >= USUAL_IP_PCT).sum())} of "
+                 f"{n_changed}\n"
+                 f"- Same state: {int((cases['FailState'] == cases['SuccessState']).sum())} of {n_changed}; "
+                 f"same country: {int((cases['FailCountry'] == cases['SuccessCountry']).sum())} of "
+                 f"{n_changed}\n"
+                 f"- Failure runs that used more than one IP: {int((cases['RunIPs'] > 1).sum())}\n"
+                 f"- Users with 2 or more cases: {multi_txt}; users with 1 case: {int((multi == 1).sum())}")
+    facts.add(7, exc_txt)
+    facts.add(7, "**Rate comparison (what normal looks like):** " + "; ".join(
+        f"{r[0].replace(chr(10), ' ')}: {r[3]:.2f}% ({r[1]:,} of {r[2]:,})" for r in rates) + ".")
+    facts.add(7, "**10 cases closest to looking unusual** (lowest usual-IP share, the smaller of the "
+                 "success and failure IP shares):\n\n" + "\n".join(low_tbl))
+    facts.add(7, f"Full list: `{name}`.")
+    facts.add(7, f"![IP change rate: after a run of failures vs. normal]({chart})")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
          part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries,
-         part4_gap_neighbors, part5_holidays, part5_july4_breakdown, part6_travel]
+         part4_gap_neighbors, part5_holidays, part5_july4_breakdown, part6_travel,
+         part7_exploration]
 
 
 # ---------------------------------------------------------------------------
