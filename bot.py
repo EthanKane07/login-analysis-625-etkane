@@ -843,9 +843,105 @@ def part5_holidays(log, emp, facts):
     facts.add(5, f"Data: `{name}`.")
 
 
+def part5_july4_breakdown(log, emp, facts):
+    """Part 5 follow-up: why Independence Day does not match the 'closed day' expectation.
+
+    Baseline Mondays = every Monday in the data except the three Monday holidays (28 days).
+    """
+    july4 = pd.Timestamp(HOLIDAYS["Independence Day"])
+    hol = [pd.Timestamp(d) for d in HOLIDAYS.values()]
+    non_hol = log[~log["Date"].isin(hol)]
+    mondays = non_hol[non_hol["Date"].dt.day_name() == "Monday"]
+    n_mon = mondays["Date"].nunique()
+    if n_mon != EXPECTED_BASELINE_DAYS["Monday"]:
+        sys.exit(f"ERROR: July 4 breakdown uses {n_mon} baseline Mondays; expected 28.")
+    day = log[log["Date"] == july4]
+
+    # 1. By user
+    users = (
+        day.assign(S=day["LoginSuccess"] == "Success", F=day["LoginSuccess"] == "Failure")
+        .groupby("UserName")
+        .agg(July4Attempts=("LogEntry", "size"), July4Successes=("S", "sum"), July4Failures=("F", "sum"))
+        .reset_index()
+    )
+    users[["July4Successes", "July4Failures"]] = users[["July4Successes", "July4Failures"]].astype(int)
+    base_counts = mondays["UserName"].value_counts()
+    users["BaselineMondayAvg"] = (users["UserName"].map(base_counts).fillna(0) / n_mon).round(2)
+    users["Difference"] = (users["July4Attempts"] - users["BaselineMondayAvg"]).round(2)
+    users.insert(1, "IsEmployee", users["UserName"].isin(emp["UserName"]).map({True: "Yes", False: "No"}))
+    users = users.sort_values(["July4Attempts", "UserName"], ascending=[False, True],
+                              kind="mergesort").reset_index(drop=True)
+    if int(users["July4Attempts"].sum()) != len(day):
+        sys.exit("ERROR: July 4 user breakdown does not add up to the day's total attempts.")
+    users_name = save_csv(users, "holiday_july4_users.csv")
+    avg_distinct = mondays.groupby("Date")["UserName"].nunique().mean()
+
+    # 2. By hour of day
+    hours = list(range(24))
+    j_hour = day["LoginDateTime"].dt.hour.value_counts().reindex(hours, fill_value=0)
+    m_hour = (mondays["LoginDateTime"].dt.hour.value_counts().reindex(hours, fill_value=0) / n_mon)
+    if int(j_hour.sum()) != len(day):
+        sys.exit("ERROR: July 4 hourly counts do not add up to the day's total attempts.")
+
+    fig, ax = plt.subplots(figsize=(11, 4.8))
+    w = 0.4
+    ax.bar([h - w / 2 for h in hours], j_hour.values, w, label="July 4, 2022", color="#C44E52")
+    ax.bar([h + w / 2 for h in hours], m_hour.values, w, label="Average baseline Monday (28 days)",
+           color="#4C72B0")
+    ax.set_xticks(hours)
+    ax.set_xticklabels([f"{h:02d}" for h in hours], fontsize=8)
+    ax.set_xlabel("Hour of day (24-hour clock; 04 = 4:00-4:59 a.m.)")
+    ax.set_ylabel("Login attempts")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_title("Independence Day logins by hour vs. an average baseline Monday")
+    ax.legend(fontsize=8)
+    chart = save_chart(fig, "part5_july4_by_hour")
+
+    # 3. Date-shift test: the days either side, each vs. its own weekday (excluding itself)
+    daily = log.groupby("Date").size()
+    non_hol_daily = daily[~daily.index.isin(hol)]
+    shift_rows = []
+    for d in [pd.Timestamp("2022-07-01"), pd.Timestamp("2022-07-05")]:
+        same = non_hol_daily[(non_hol_daily.index.day_name() == d.day_name()) & (non_hol_daily.index != d)]
+        actual = int(daily.get(d, 0))
+        shift_rows.append(f"| {d:%a %Y-%m-%d} | {actual:,} | {same.mean():,.1f} | {len(same)} | "
+                          f"{actual / same.mean() * 100:.2f}% |")
+
+    # 4. LogEntry gaps on July 4 (either neighbor entry dated July 4)
+    lg = log.sort_values("LogEntry", kind="mergesort").reset_index(drop=True)
+    step = lg["LogEntry"].diff()
+    after_idx = step[step > 1].index
+    gaps_on_july4 = int(((lg.loc[after_idx - 1, "Date"].to_numpy() == july4) |
+                         (lg.loc[after_idx, "Date"].to_numpy() == july4)).sum())
+
+    top = ["| UserName | Employee? | July 4 attempts | Successes | Failures | Baseline-Monday avg | Difference |",
+           "|---|---|---:|---:|---:|---:|---:|"]
+    top += [f"| {r.UserName} | {r.IsEmployee} | {r.July4Attempts:,} | {r.July4Successes:,} | "
+            f"{r.July4Failures:,} | {r.BaselineMondayAvg:,.2f} | {r.Difference:,.2f} |"
+            for r in users.head(10).itertuples()]
+    hour_tbl = ["| Hour | July 4 | Avg baseline Monday |", "|---:|---:|---:|"]
+    hour_tbl += [f"| {h:02d} | {j_hour[h]:,} | {m_hour[h]:,.1f} |" for h in hours]
+    shift_tbl = ["| Day | Attempts | Same-weekday baseline | Baseline days | % of baseline |",
+                 "|---|---:|---:|---:|---:|"] + shift_rows
+
+    facts.add(5, "### Independence Day follow-up")
+    facts.add(5, f"Baseline Mondays: the {n_mon} Mondays in the data other than the three Monday holidays.")
+    facts.add(5, f"**Distinct users:** {day['UserName'].nunique():,} on July 4 vs. an average of "
+                 f"{avg_distinct:,.1f} per baseline Monday.")
+    facts.add(5, "**Top 10 users by July 4 attempts** (each user's baseline = attempts on the "
+                 f"{n_mon} baseline Mondays ÷ {n_mon}):\n\n" + "\n".join(top))
+    facts.add(5, f"Full list ({len(users):,} users): `{users_name}`.")
+    facts.add(5, "**By hour of day:**\n\n" + "\n".join(hour_tbl))
+    facts.add(5, f"![Independence Day logins by hour vs. an average baseline Monday]({chart})")
+    facts.add(5, "**Date-shift test** (the days either side of July 4, each vs. the average of its own "
+                 "weekday, excluding holidays and the day itself):\n\n" + "\n".join(shift_tbl))
+    facts.add(5, f"**LogEntry gaps on July 4:** {gaps_on_july4} of {len(after_idx):,} gaps have a "
+                 "neighbor entry dated 2022-07-04.")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
          part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries,
-         part4_gap_neighbors, part5_holidays]
+         part4_gap_neighbors, part5_holidays, part5_july4_breakdown]
 
 
 # ---------------------------------------------------------------------------
