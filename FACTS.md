@@ -169,7 +169,18 @@ North Korea: 8,444 attempts in the log; 0 of them are from Admin and 0 are by an
 
 ## Part 4 - Data integrity
 
-_Not computed yet._
+### Missing log entries
+
+LogEntry should increase by exactly 1 for every attempt. Range checked: from the smallest to the largest LogEntry in the log.
+
+- Smallest / largest LogEntry: 5,042,020 / 6,334,638
+- Expected entries in that range: 1,292,619
+- Entries actually in the log: 1,292,180
+- **Missing LogEntry numbers (total): 439**
+- Duplicate LogEntry values: 0
+- Gaps (runs of consecutive missing numbers): 418 (399 of 1 number, 17 of 2 numbers, 2 of 3 numbers)
+
+The full list of missing numbers is in `missing_log_entries.csv`, sorted ascending.
 
 ## Part 5 - Holidays
 

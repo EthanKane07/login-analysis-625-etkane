@@ -478,8 +478,54 @@ def part3_unmatched_usernames(log, emp, facts):
                  f"Admin and {nk_unmatched:,} are by any username not in the employee file.")
 
 
+def part4_missing_entries(log, emp, facts):
+    """Part 4 (piece 1): every LogEntry number missing between the smallest and largest."""
+    entries = log["LogEntry"]
+    lo, hi = int(entries.min()), int(entries.max())
+    expected = hi - lo + 1
+
+    # Duplicates first: the expected - actual check below only holds without them.
+    dup_counts = entries.value_counts()
+    dups = dup_counts[dup_counts > 1].sort_index()
+    n_dup_values = len(dups)
+
+    present = set(entries.tolist())
+    missing = [n for n in range(lo, hi + 1) if n not in present]
+    if n_dup_values == 0 and expected - len(log) != len(missing):
+        sys.exit("ERROR: expected - actual does not equal the number of missing entries.")
+
+    out = pd.DataFrame({"MissingLogEntry": missing})
+    name = save_csv(out, "missing_log_entries.csv")
+
+    # Group consecutive missing numbers into gaps (blocks)
+    s = out["MissingLogEntry"]
+    block_id = (s.diff() != 1).cumsum()
+    sizes = s.groupby(block_id).size().value_counts().sort_index()
+    size_text = ", ".join(f"{cnt} of {size} number{'s' if size > 1 else ''}"
+                          for size, cnt in sizes.items())
+
+    lines = [
+        f"- Smallest / largest LogEntry: {lo:,} / {hi:,}",
+        f"- Expected entries in that range: {expected:,}",
+        f"- Entries actually in the log: {len(log):,}",
+        f"- **Missing LogEntry numbers (total): {len(missing):,}**",
+        f"- Duplicate LogEntry values: {n_dup_values:,}",
+        f"- Gaps (runs of consecutive missing numbers): {int(block_id.nunique()) if len(s) else 0:,}"
+        f" ({size_text})",
+    ]
+    facts.add(4, "### Missing log entries")
+    facts.add(4, "LogEntry should increase by exactly 1 for every attempt. Range checked: from the "
+                 "smallest to the largest LogEntry in the log.\n\n" + "\n".join(lines))
+    if n_dup_values:
+        dup_table = ["| LogEntry | Times it appears |", "|---:|---:|"]
+        dup_table += [f"| {k} | {v} |" for k, v in dups.items()]
+        facts.add(4, "**Duplicated LogEntry values** (reported only, nothing dropped):\n\n"
+                     + "\n".join(dup_table))
+    facts.add(4, f"The full list of missing numbers is in `{name}`, sorted ascending.")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
-         part3_stale_accounts, part3_unmatched_usernames]
+         part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries]
 
 
 # ---------------------------------------------------------------------------
