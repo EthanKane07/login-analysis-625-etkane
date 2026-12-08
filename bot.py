@@ -312,7 +312,128 @@ def part3_failure_rates(log, emp, facts):
     facts.add(3, f"![Top 15 usernames by login failure rate]({chart})")
 
 
-PARTS = [part2_basics, part3_employee_logins, part3_failure_rates]
+def part3_post_termination(log, emp, facts):
+    """Part 3 (piece 3): logins dated one day or more after the employee's EndDate.
+
+    Join: log INNER JOIN terminated employees only. Employees with a blank EndDate
+    are dropped first, so they are excluded rather than compared.
+    """
+    terminated = emp[emp["EndDate"].notna()][["UserName", "FirstName", "LastName", "EndDate"]]
+    joined = log[["LogEntry", "UserName", "Date", "LoginSuccess"]].merge(
+        terminated, on="UserName", how="inner", validate="many_to_one"
+    )
+    after = joined[(joined["Date"] - joined["EndDate"]).dt.days >= 1].copy()
+    after["EmployeeName"] = after["FirstName"] + " " + after["LastName"]
+    after = after.sort_values("LogEntry", kind="mergesort").reset_index(drop=True)
+
+    # Checks
+    if after["EndDate"].isna().any():
+        sys.exit("ERROR: a post-termination row has a blank EndDate.")
+    if ((after["Date"] - after["EndDate"]).dt.days < 1).any():
+        sys.exit("ERROR: a post-termination row is not at least one day after EndDate.")
+    n_success = int((after["LoginSuccess"] == "Success").sum())
+    n_failure = int((after["LoginSuccess"] == "Failure").sum())
+    if n_success + n_failure != len(after):
+        sys.exit("ERROR: post-termination successes + failures do not equal the count.")
+
+    out = pd.DataFrame({
+        "LogEntry": after["LogEntry"],
+        "EmployeeName": after["EmployeeName"],
+        "EndDate": after["EndDate"].dt.strftime("%Y-%m-%d"),
+        "LoginDate": after["Date"].dt.strftime("%Y-%m-%d"),
+        "LoginSuccess": after["LoginSuccess"],
+    })
+    name = save_csv(out, "post_termination_logins.csv")
+
+    # Per-employee summary
+    summary = (
+        after.groupby(["UserName", "EmployeeName", "EndDate"])
+        .agg(FirstLogin=("Date", "min"), LastLogin=("Date", "max"),
+             Successes=("LoginSuccess", lambda s: int((s == "Success").sum())),
+             Failures=("LoginSuccess", lambda s: int((s == "Failure").sum())),
+             Total=("LogEntry", "size"))
+        .reset_index()
+        .sort_values(["Total", "UserName"], ascending=[False, True], kind="mergesort")
+    )
+    sum_table = ["| UserName | EmployeeName | EndDate | First login after | Last login after "
+                 "| Successes | Failures | Total |",
+                 "|---|---|---|---|---|---:|---:|---:|"]
+    sum_table += [
+        f"| {r.UserName} | {r.EmployeeName} | {r.EndDate:%Y-%m-%d} | {r.FirstLogin:%Y-%m-%d} | "
+        f"{r.LastLogin:%Y-%m-%d} | {r.Successes:,} | {r.Failures:,} | {r.Total:,} |"
+        for r in summary.itertuples()
+    ]
+    head_table = ["| LogEntry | EmployeeName | EndDate | LoginDate | LoginSuccess |",
+                  "|---:|---|---|---|---|"]
+    head_table += [
+        f"| {r.LogEntry} | {r.EmployeeName} | {r.EndDate} | {r.LoginDate} | {r.LoginSuccess} |"
+        for r in out.head(10).itertuples()
+    ]
+
+    facts.add(3, "### Logins after termination")
+    facts.add(3, f"Logins dated one day or more after the employee's EndDate: **{len(out):,}** "
+                 f"({n_success:,} successful, {n_failure:,} failed) by "
+                 f"**{len(summary)}** former employees. Log INNER JOIN employees with an EndDate; "
+                 "employees with a blank EndDate are excluded, not compared. Logins on the "
+                 "EndDate itself are not counted.")
+    facts.add(3, "**By employee:**\n\n" + "\n".join(sum_table))
+    facts.add(3, "**First 10 rows** (sorted by LogEntry):\n\n" + "\n".join(head_table))
+    facts.add(3, f"The full list is in `{name}` because it has {len(out):,} rows.")
+
+
+def stale_accounts(log, emp, include_future_end, successes_only, min_days=30):
+    """Current employees with at least one login whose last login is min_days+ before AS_OF."""
+    current = emp["EndDate"].isna()
+    if include_future_end:
+        current = current | (emp["EndDate"] > AS_OF)
+    logins = log[log["LoginSuccess"] == "Success"] if successes_only else log
+    last = (
+        logins[["UserName", "Date"]]
+        .merge(emp.loc[current, ["UserName"]], on="UserName", how="inner")
+        .groupby("UserName")["Date"].max()
+        .rename("LastLoginDate")
+        .reset_index()
+    )
+    last["TimeToLogin"] = (AS_OF - last["LastLoginDate"]).dt.days
+    stale = last[last["TimeToLogin"] >= min_days].sort_values(
+        ["TimeToLogin", "UserName"], ascending=[False, True], kind="mergesort"
+    ).reset_index(drop=True)
+    return stale, len(last)
+
+
+def part3_stale_accounts(log, emp, facts):
+    """Part 3 (piece 4): current employees with no login for 30+ days as of 2022-12-01.
+
+    Chosen: (1a) not terminated = blank EndDate only; (2b) only successful logins count.
+    Join: current employees INNER JOIN log, so employees with no login are excluded.
+    """
+    stale, eligible = stale_accounts(log, emp, include_future_end=False, successes_only=True)
+    if (stale["TimeToLogin"] <= 0).any():
+        sys.exit("ERROR: TimeToLogin must be positive.")
+
+    # Re-run the other three combinations so the transparency note is computed, not typed.
+    alternatives = [
+        stale_accounts(log, emp, include_future_end=f, successes_only=s)[0]["UserName"].tolist()
+        for f, s in [(False, False), (True, True), (True, False)]
+    ]
+    same = all(a == stale["UserName"].tolist() for a in alternatives)
+    note = (f"All four combinations of these two choices give the same {len(stale)} accounts."
+            if same else "Note: the other combinations of these choices give different results.")
+
+    table = ["| UserName | LastLoginDate | TimeToLogin (days) |", "|---|---|---:|"]
+    table += [f"| {r.UserName} | {r.LastLoginDate:%Y-%m-%d} | {r.TimeToLogin} |"
+              for r in stale.itertuples()]
+
+    facts.add(3, "### Inactive accounts (not terminated, 30+ days without a login)")
+    facts.add(3, "Choices: \"not terminated\" means a blank EndDate only, and only successful "
+                 f"logins count as a login. {note}")
+    facts.add(3, f"As of {AS_OF:%Y-%m-%d}: **{len(stale)}** of {eligible:,} current employees with "
+                 "at least one successful login have not logged in for 30 or more days.\n\n"
+                 + "\n".join(table))
+
+
+PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
+         part3_stale_accounts]
 
 
 # ---------------------------------------------------------------------------

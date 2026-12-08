@@ -66,6 +66,48 @@ For comparison: overall failure rate 19.85%; median username 18.69%.
 
 ![Top 15 usernames by login failure rate](charts/part3_failure_rates.png)
 
+### Logins after termination
+
+Logins dated one day or more after the employee's EndDate: **4,595** (3,413 successful, 1,182 failed) by **5** former employees. Log INNER JOIN employees with an EndDate; employees with a blank EndDate are excluded, not compared. Logins on the EndDate itself are not counted.
+
+**By employee:**
+
+| UserName | EmployeeName | EndDate | First login after | Last login after | Successes | Failures | Total |
+|---|---|---|---|---|---:|---:|---:|
+| KMathwen54 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | 2022-11-30 | 2,289 | 966 | 3,255 |
+| BAldington1 | Bancroft Aldington | 2022-10-04 | 2022-10-05 | 2022-11-29 | 379 | 79 | 458 |
+| DOlech99 | Dennie Olech | 2022-09-28 | 2022-09-29 | 2022-11-30 | 409 | 31 | 440 |
+| HMacMenamin51 | Hugues MacMenamin | 2022-11-18 | 2022-11-21 | 2022-11-30 | 239 | 80 | 319 |
+| RGiannoni72 | Richard Giannoni | 2022-11-22 | 2022-11-23 | 2022-11-30 | 97 | 26 | 123 |
+
+**First 10 rows** (sorted by LogEntry):
+
+| LogEntry | EmployeeName | EndDate | LoginDate | LoginSuccess |
+|---:|---|---|---|---|
+| 5046603 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5046729 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046733 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046741 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047269 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047279 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047291 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047297 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047319 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047833 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+
+The full list is in `post_termination_logins.csv` because it has 4,595 rows.
+
+### Inactive accounts (not terminated, 30+ days without a login)
+
+Choices: "not terminated" means a blank EndDate only, and only successful logins count as a login. All four combinations of these two choices give the same 2 accounts.
+
+As of 2022-12-01: **2** of 466 current employees with at least one successful login have not logged in for 30 or more days.
+
+| UserName | LastLoginDate | TimeToLogin (days) |
+|---|---|---:|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
 ## Part 4 - Data integrity
 
 _Not computed yet._
