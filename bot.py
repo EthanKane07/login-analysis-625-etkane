@@ -142,7 +142,69 @@ def save_csv(df, name):
 # ---------------------------------------------------------------------------
 # Parts (one function per Part is added here as the lab goes on)
 # ---------------------------------------------------------------------------
-PARTS = []  # e.g. [part2_basics, part3_employees, ...]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def part2_basics(log, emp, facts):
+    """Part 2: totals, failure rate, day-of-week pattern, attempts per active day."""
+    # a. Total login attempts
+    total = len(log)
+
+    # b. Percentage of all logins that failed
+    failures = int((log["LoginSuccess"] == "Failure").sum())
+    fail_pct = round(failures / total * 100, 2)
+
+    # c. Attempts by day of week, Monday-Sunday, plus how many of each weekday the data covers
+    weekday = log["Date"].dt.day_name()
+    by_day = weekday.value_counts().reindex(WEEKDAYS, fill_value=0)
+    days_covered = (
+        pd.Series(log["Date"].unique()).dt.day_name().value_counts().reindex(WEEKDAYS, fill_value=0)
+    )
+    dow = pd.DataFrame({
+        "DayOfWeek": WEEKDAYS,
+        "LoginAttempts": by_day.values,
+        "DaysInData": days_covered.values,
+    })
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    bars = ax.bar(dow["DayOfWeek"], dow["LoginAttempts"], color="#4C72B0")
+    ax.bar_label(bars, labels=[f"{v:,}" for v in dow["LoginAttempts"]], padding=3, fontsize=9)
+    ax.set_title("Login attempts by day of week (May 1 - Nov 30, 2022)")
+    ax.set_ylabel("Login attempts")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.margins(y=0.12)
+    chart = save_chart(fig, "part2_logins_by_weekday")
+
+    # d. Average attempts per employee per active day (Option 2: employees only, pooled)
+    def user_days(df):
+        return df.groupby(["UserName", "Date"]).size()
+
+    is_emp = log["UserName"].isin(emp["UserName"])
+    emp_ud = user_days(log[is_emp])
+    avg_emp_pooled = round(emp_ud.sum() / len(emp_ud), 2)
+    all_ud = user_days(log)
+    avg_all_pooled = round(all_ud.sum() / len(all_ud), 2)
+    avg_emp_each = round(emp_ud.groupby(level="UserName").mean().mean(), 2)
+
+    # Write the Part 2 section
+    dow_table = ["| Day | Login attempts | Days of this weekday in data |", "|---|---:|---:|"]
+    dow_table += [
+        f"| {r.DayOfWeek} | {r.LoginAttempts:,} | {r.DaysInData} |" for r in dow.itertuples()
+    ]
+    facts.add(2, f"**a. Total login attempts:** {total:,}")
+    facts.add(2, f"**b. Percentage of logins that failed:** {fail_pct:.2f}% "
+                 f"({failures:,} failures of {total:,} attempts)")
+    facts.add(2, "**c. Login attempts by day of week:**\n\n" + "\n".join(dow_table))
+    facts.add(2, f"![Login attempts by day of week]({chart})")
+    facts.add(2, f"**d. Average login attempts per employee per active day:** {avg_emp_pooled:.2f}\n\n"
+                 "Definition: total attempts by usernames that match employee_data.csv ÷ number of "
+                 "distinct (UserName, Date) pairs with at least one attempt. `Admin` is excluded "
+                 "as a non-employee.\n\n"
+                 f"Other definitions, for transparency: {avg_all_pooled:.2f} including `Admin`; "
+                 f"{avg_emp_each:.2f} averaging each employee's own per-active-day average.")
+
+
+PARTS = [part2_basics]
 
 
 # ---------------------------------------------------------------------------
