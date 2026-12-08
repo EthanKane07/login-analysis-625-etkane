@@ -13,6 +13,7 @@ This script never reads or writes INTERPRETATION.md.
 
 import argparse
 import hashlib
+import math
 import sys
 from pathlib import Path
 
@@ -524,8 +525,234 @@ def part4_missing_entries(log, emp, facts):
     facts.add(4, f"The full list of missing numbers is in `{name}`, sorted ascending.")
 
 
+# Accounts flagged in Part 3 (failure-rate top, post-termination, inactive), for the
+# Part 4 cross-check. Listed by hand from the Part 3 results above.
+PART3_FLAGS = {
+    "Admin": "Not an employee; 100% failures",
+    "EJeanneau51": "82% failures; inactive 45 days",
+    "KMathwen54": "Post-termination logins",
+    "BAldington1": "Post-termination logins",
+    "DOlech99": "Post-termination logins",
+    "HMacMenamin51": "Post-termination logins",
+    "RGiannoni72": "Post-termination logins",
+    "AFilon70": "Inactive 107 days",
+}
+GAP_DETAIL_USERS = ["ECarluccio12", "CBelvin7"]  # closer look at the top gap neighbors
+
+
+def poisson_tail(k, lam):
+    """P(X >= k) for X ~ Poisson(lam), plain math (no scipy)."""
+    if k <= 0:
+        return 1.0
+    term, cdf = math.exp(-lam), 0.0
+    for i in range(k):
+        if i > 0:
+            term *= lam / i
+        cdf += term
+    return max(0.0, 1.0 - cdf)
+
+
+def fmt_p(p):
+    return f"{p:.1e}" if p < 0.0001 else f"{p:.4f}"
+
+
+def fmt_td(td):
+    secs = int(td.total_seconds())
+    return f"{secs // 3600}h {secs % 3600 // 60:02d}m {secs % 60:02d}s"
+
+
+def part4_gap_neighbors(log, emp, facts):
+    """Part 4 (piece 2): who sits next to each gap, the backward-time rows, and cross-checks.
+
+    Expected gap-neighbor counts use each user's share of attempts ON THE GAP DATES, not the
+    whole log, so accounts whose activity changes over time are not over- or under-expected.
+    """
+    lg = log.sort_values("LogEntry", kind="mergesort").reset_index(drop=True)
+    ent = lg["LogEntry"].to_numpy()
+    step = ent[1:] - ent[:-1]
+    i = (step > 1).nonzero()[0]  # a gap sits between row i and row i + 1
+
+    gaps = pd.DataFrame({
+        "GapStart": ent[i] + 1,
+        "GapEnd": ent[i + 1] - 1,
+        "Size": step[i] - 1,
+        "BeforeLogEntry": ent[i],
+        "BeforeUser": lg["UserName"].to_numpy()[i],
+        "BeforeTime": lg["LoginDateTime"].to_numpy()[i],
+        "BeforeIP": lg["IPAddress"].to_numpy()[i],
+        "AfterLogEntry": ent[i + 1],
+        "AfterUser": lg["UserName"].to_numpy()[i + 1],
+        "AfterTime": lg["LoginDateTime"].to_numpy()[i + 1],
+        "AfterIP": lg["IPAddress"].to_numpy()[i + 1],
+    })
+    gaps["SameUserBothSides"] = gaps["BeforeUser"] == gaps["AfterUser"]
+    gaps["SameIPBothSides"] = gaps["BeforeIP"] == gaps["AfterIP"]
+    gaps["GapDate"] = gaps["BeforeTime"].dt.normalize()
+
+    expected_missing = int(ent.max() - ent.min() + 1 - len(set(ent.tolist())))
+    if int(gaps["Size"].sum()) != expected_missing:
+        sys.exit("ERROR: gap sizes do not add up to the number of missing entries.")
+    if gaps[["BeforeUser", "AfterUser"]].isna().any().any():
+        sys.exit("ERROR: a gap is missing its before or after neighbor.")
+
+    gap_csv = gaps.drop(columns="GapDate").copy()
+    for c in ["BeforeTime", "AfterTime"]:
+        gap_csv[c] = gap_csv[c].dt.strftime("%Y-%m-%d %H:%M:%S")
+    gap_name = save_csv(gap_csv, "gap_neighbors.csv")
+
+    # Expected slots from each user's share of attempts on the gap dates
+    gap_dates = sorted(set(gaps["BeforeTime"].dt.normalize()) | set(gaps["AfterTime"].dt.normalize()))
+    on_gap = lg[lg["Date"].isin(gap_dates)]
+    share = on_gap["UserName"].value_counts(normalize=True)
+    n_slots = 2 * len(gaps)
+    before_n = gaps["BeforeUser"].value_counts()
+    after_n = gaps["AfterUser"].value_counts()
+    both_n = gaps.loc[gaps["SameUserBothSides"], "BeforeUser"].value_counts()
+    nb = pd.DataFrame({"UserName": sorted(set(share.index) | set(before_n.index) | set(after_n.index))})
+    nb["Before"] = nb["UserName"].map(before_n).fillna(0).astype(int)
+    nb["After"] = nb["UserName"].map(after_n).fillna(0).astype(int)
+    nb["BothSides"] = nb["UserName"].map(both_n).fillna(0).astype(int)
+    nb["Slots"] = nb["Before"] + nb["After"]
+    nb["Expected"] = nb["UserName"].map(share).fillna(0) * n_slots
+    nb["Ratio"] = nb["Slots"] / nb["Expected"]
+    nb["ChanceP"] = [poisson_tail(k, lam) for k, lam in zip(nb["Slots"], nb["Expected"])]
+
+    def nb_table(df):
+        rows = ["| UserName | Before | After | Both sides | Slots | Expected | Ratio | Chance probability |",
+                "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        rows += [f"| {r.UserName} | {r.Before} | {r.After} | {r.BothSides} | {r.Slots} | "
+                 f"{r.Expected:.2f} | {r.Ratio:.1f}x | {fmt_p(r.ChanceP)} |" for r in df.itertuples()]
+        return "\n".join(rows)
+
+    key = nb[nb["Slots"] >= 3].sort_values(
+        ["Ratio", "Slots", "UserName"], ascending=[False, False, True], kind="mergesort").head(10)
+    by_count = nb.sort_values(
+        ["Slots", "Ratio", "UserName"], ascending=[False, False, True], kind="mergesort").head(5)
+
+    # Backward-time rows: an entry whose time is earlier than the entry before it
+    t = lg["LoginDateTime"]
+    back = lg[t < t.shift(1)].copy()
+    back["PrevLogEntry"] = lg["LogEntry"].shift(1)[back.index].astype(int)
+    back["PrevUser"] = lg["UserName"].shift(1)[back.index]
+    back["PrevLoginDateTime"] = t.shift(1)[back.index]
+    back["JumpBack"] = back["PrevLoginDateTime"] - back["LoginDateTime"]
+    present = set(ent.tolist())
+    back["NextToGap"] = [(e - 1 not in present) or (e + 1 not in present) for e in back["LogEntry"]]
+    back_csv = pd.DataFrame({
+        "LogEntry": back["LogEntry"],
+        "UserName": back["UserName"],
+        "LoginDateTime": back["LoginDateTime"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "PrevLogEntry": back["PrevLogEntry"],
+        "PrevUser": back["PrevUser"],
+        "PrevLoginDateTime": back["PrevLoginDateTime"].dt.strftime("%Y-%m-%d %H:%M:%S"),
+        "JumpBack": [fmt_td(x) for x in back["JumpBack"]],
+        "JumpBackMinutes": (back["JumpBack"].dt.total_seconds() / 60).round(1),
+        "NextToGap": back["NextToGap"],
+    })
+    back_name = save_csv(back_csv, "backward_time_rows.csv")
+
+    # Part 3 cross-check
+    flags = nb.set_index("UserName").reindex(list(PART3_FLAGS)).reset_index()
+    flag_rows = ["| Account | Part 3 flag | Slots | Expected | Chance probability |",
+                 "|---|---|---:|---:|---:|"]
+    for r in flags.itertuples():
+        slots = 0 if pd.isna(r.Slots) else int(r.Slots)
+        exp = 0.0 if pd.isna(r.Expected) else r.Expected
+        if exp == 0:
+            p_txt = "n/a"
+        elif slots == 0:
+            p_txt = f"{fmt_p(math.exp(-exp))} (chance of 0)"
+        else:
+            p_txt = fmt_p(poisson_tail(slots, exp))
+        flag_rows.append(f"| {r.UserName} | {PART3_FLAGS[r.UserName]} | {slots} | {exp:.2f} | {p_txt} |")
+
+    # EJeanneau51 gap-date check
+    ej = "EJeanneau51"
+    ej_all = lg[lg["UserName"] == ej]
+    ej_gap = int((on_gap["UserName"] == ej).sum())
+    exp_overall = (len(ej_all) / len(lg)) * len(on_gap)
+    gap_months = {d.strftime("%Y-%m") for d in gap_dates}
+    in_months = lg[lg["Date"].dt.strftime("%Y-%m").isin(gap_months)]
+    exp_months = ((in_months["UserName"] == ej).mean()) * len(on_gap)
+    ej_times = ej_all["LoginDateTime"].sort_values().to_numpy()
+    hour = pd.Timedelta(hours=1).to_timedelta64()
+    lo = ej_times.searchsorted(gaps["BeforeTime"].to_numpy() - hour)
+    hi = ej_times.searchsorted(gaps["AfterTime"].to_numpy() + hour, side="right")
+    ej_within_hour = int((hi > lo).sum())
+    july = ej_all[ej_all["Date"].dt.strftime("%Y-%m") == "2022-07"]
+    july_share = len(july) / int((lg["Date"].dt.strftime("%Y-%m") == "2022-07").sum())
+
+    # ECarluccio12 on 2022-07-04
+    ec_july4 = int(((lg["UserName"] == "ECarluccio12") & (lg["Date"] == pd.Timestamp("2022-07-04"))).sum())
+
+    # Closer look at the top gap neighbors
+    n_dates = lg["Date"].nunique()
+    detail = []
+    for u in GAP_DETAIL_USERS:
+        touched = gaps[(gaps["BeforeUser"] == u) | (gaps["AfterUser"] == u)]
+        by_date = touched["GapDate"].value_counts().sort_index()
+        dates_txt = ", ".join(f"{d:%Y-%m-%d} ({c})" for d, c in by_date.items())
+        same_ip = int(touched["SameIPBothSides"].sum())
+        u_all = lg[lg["UserName"] == u]
+        a_gap = int(u_all["Date"].isin(gap_dates).sum())
+        a_non = len(u_all) - a_gap
+        detail.append(
+            f"- **{u}**: {len(touched)} gaps touched, on {len(by_date)} different dates: {dates_txt}. "
+            f"Same IP on both sides: {same_ip} of {len(touched)}. "
+            f"Attempts on the {len(gap_dates)} gap dates: {a_gap:,} ({a_gap / len(gap_dates):.1f} per day); "
+            f"on the other {n_dates - len(gap_dates)} dates: {a_non:,} "
+            f"({a_non / (n_dates - len(gap_dates)):.1f} per day)."
+        )
+
+    date_counts = gaps.groupby("GapDate")["Size"].sum().sort_values(ascending=False, kind="mergesort")
+    top_dates = ", ".join(f"{d:%Y-%m-%d} ({c})" for d, c in date_counts.head(5).items())
+
+    jb = back["JumpBack"]
+    back_users = ", ".join(f"{u} ({c})" for u, c in back["UserName"].value_counts().items())
+    back_dates = ", ".join(f"{d:%Y-%m-%d} ({c})" for d, c in back["Date"].value_counts().sort_index().items())
+    back_head = ["| LogEntry | UserName | Time | Previous entry's user | Previous entry's time | Jump back |",
+                 "|---:|---|---|---|---|---|"]
+    back_head += [f"| {r.LogEntry} | {r.UserName} | {r.LoginDateTime:%Y-%m-%d %H:%M:%S} | {r.PrevUser} | "
+                  f"{r.PrevLoginDateTime:%Y-%m-%d %H:%M:%S} | {fmt_td(r.JumpBack)} |"
+                  for r in back.head(5).itertuples()]
+
+    facts.add(4, "### Who sits next to the gaps (gap-neighbor analysis)")
+    facts.add(4, f"Method: each of the {len(gaps):,} gaps has one log entry just before it and one just "
+                 f"after it ({n_slots:,} neighbor slots). Expected = {n_slots:,} x the user's share of "
+                 f"attempts on the {len(gap_dates)} gap dates; ratio = actual / expected; chance "
+                 "probability = how likely at least that many slots is if gaps fell at random "
+                 "(Poisson). Expected counts use gap-date activity, not the whole log, because some "
+                 f"accounts' activity changes over time (e.g. {ej} made {len(july):,} attempts in July "
+                 f"2022, {july_share * 100:.1f}% of that month, vs. about 0.2% in other months). "
+                 f"With {len(nb):,} usernames tested, a chance probability near 0.01-0.05 can occur "
+                 "by chance alone.")
+    facts.add(4, f"Gaps fall on **{len(gap_dates)} dates** from {gap_dates[0]:%Y-%m-%d} to "
+                 f"{gap_dates[-1]:%Y-%m-%d}. Most missing numbers: {top_dates}. "
+                 f"{int(gaps['SameUserBothSides'].sum())} gaps have the same user on both sides; "
+                 f"{int(gaps['SameIPBothSides'].sum())} have the same IP on both sides.")
+    facts.add(4, "**Key table: top 10 by ratio (users with at least 3 gap slots):**\n\n" + nb_table(key))
+    facts.add(4, "**Top 5 by number of gap slots:**\n\n" + nb_table(by_count))
+    facts.add(4, "**Closer look at the top gap neighbors:**\n\n" + "\n".join(detail))
+    facts.add(4, "### Backward-time rows")
+    facts.add(4, f"Sorted by LogEntry, **{len(back):,}** entries have an earlier time than the entry "
+                 f"before them. By user: {back_users}. By date: {back_dates}. Jump back: "
+                 f"{fmt_td(jb.min())} to {fmt_td(jb.max())} (median {fmt_td(jb.median())}). "
+                 f"Next to a missing LogEntry: {int(back['NextToGap'].sum())} of {len(back):,}.\n\n"
+                 + "\n".join(back_head))
+    facts.add(4, "### Cross-check against Part 3 flags")
+    facts.add(4, "\n".join(flag_rows))
+    facts.add(4, f"**{ej} on the gap dates:** {ej_gap:,} attempts; expected {exp_overall:,.1f} from its "
+                 f"share of the whole log, or {exp_months:,.1f} from its share in the gap months "
+                 f"({', '.join(sorted(gap_months))}). Active within 1 hour of {ej_within_hour} of "
+                 f"{len(gaps):,} gaps.\n\n"
+                 f"**ECarluccio12 on 2022-07-04:** {ec_july4:,} attempts.")
+    facts.add(4, f"Full detail: `{gap_name}` (one row per gap) and `{back_name}` "
+                 "(one row per backward-time entry).")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
-         part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries]
+         part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries,
+         part4_gap_neighbors]
 
 
 # ---------------------------------------------------------------------------

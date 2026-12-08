@@ -182,6 +182,73 @@ LogEntry should increase by exactly 1 for every attempt. Range checked: from the
 
 The full list of missing numbers is in `missing_log_entries.csv`, sorted ascending.
 
+### Who sits next to the gaps (gap-neighbor analysis)
+
+Method: each of the 418 gaps has one log entry just before it and one just after it (836 neighbor slots). Expected = 836 x the user's share of attempts on the 13 gap dates; ratio = actual / expected; chance probability = how likely at least that many slots is if gaps fell at random (Poisson). Expected counts use gap-date activity, not the whole log, because some accounts' activity changes over time (e.g. EJeanneau51 made 8,804 attempts in July 2022, 4.8% of that month, vs. about 0.2% in other months). With 471 usernames tested, a chance probability near 0.01-0.05 can occur by chance alone.
+
+Gaps fall on **13 dates** from 2022-05-28 to 2022-08-09. Most missing numbers: 2022-08-04 (63), 2022-08-08 (59), 2022-06-01 (56), 2022-08-03 (44), 2022-08-09 (44). 11 gaps have the same user on both sides; 19 have the same IP on both sides.
+
+**Key table: top 10 by ratio (users with at least 3 gap slots):**
+
+| UserName | Before | After | Both sides | Slots | Expected | Ratio | Chance probability |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| EWigmore69 | 3 | 3 | 0 | 6 | 0.95 | 6.3x | 0.0005 |
+| ECarluccio12 | 6 | 5 | 0 | 11 | 1.76 | 6.3x | 2.5e-06 |
+| BMeeson84 | 2 | 1 | 1 | 3 | 0.60 | 5.0x | 0.0227 |
+| JMatskevich81 | 1 | 2 | 0 | 3 | 0.60 | 5.0x | 0.0227 |
+| KMcShee3 | 2 | 2 | 0 | 4 | 0.88 | 4.5x | 0.0127 |
+| MLindwall22 | 4 | 0 | 0 | 4 | 0.90 | 4.4x | 0.0136 |
+| BCrucetti97 | 3 | 3 | 0 | 6 | 1.41 | 4.3x | 0.0033 |
+| BLowdyane44 | 2 | 3 | 0 | 5 | 1.23 | 4.1x | 0.0086 |
+| TLondon14 | 1 | 3 | 0 | 4 | 1.02 | 3.9x | 0.0204 |
+| SMordacai32 | 2 | 3 | 0 | 5 | 1.30 | 3.8x | 0.0107 |
+
+**Top 5 by number of gap slots:**
+
+| UserName | Before | After | Both sides | Slots | Expected | Ratio | Chance probability |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DElson29 | 8 | 10 | 1 | 18 | 8.76 | 2.1x | 0.0041 |
+| CBelvin7 | 8 | 4 | 1 | 12 | 3.24 | 3.7x | 0.0001 |
+| IAbberley18 | 6 | 6 | 0 | 12 | 6.23 | 1.9x | 0.0257 |
+| ECarluccio12 | 6 | 5 | 0 | 11 | 1.76 | 6.3x | 2.5e-06 |
+| ZGobert52 | 4 | 7 | 1 | 11 | 4.42 | 2.5x | 0.0059 |
+
+**Closer look at the top gap neighbors:**
+
+- **ECarluccio12**: 11 gaps touched, on 7 different dates: 2022-06-01 (1), 2022-08-02 (1), 2022-08-03 (2), 2022-08-04 (1), 2022-08-05 (1), 2022-08-06 (1), 2022-08-08 (4). Same IP on both sides: 0 of 11. Attempts on the 13 gap dates: 177 (13.6 per day); on the other 201 dates: 2,191 (10.9 per day).
+- **CBelvin7**: 11 gaps touched, on 4 different dates: 2022-05-28 (6), 2022-06-07 (1), 2022-08-02 (1), 2022-08-08 (3). Same IP on both sides: 2 of 11. Attempts on the 13 gap dates: 326 (25.1 per day); on the other 201 dates: 3,729 (18.6 per day).
+
+### Backward-time rows
+
+Sorted by LogEntry, **88** entries have an earlier time than the entry before them. By user: EJeanneau51 (88). By date: 2022-07-04 (88). Jump back: 1h 42m 47s to 17h 00m 45s (median 7h 06m 18s). Next to a missing LogEntry: 0 of 88.
+
+| LogEntry | UserName | Time | Previous entry's user | Previous entry's time | Jump back |
+|---:|---|---|---|---|---|
+| 5422680 | EJeanneau51 | 2022-07-04 04:11:23 | CBraemer30 | 2022-07-04 05:54:10 | 1h 42m 47s |
+| 5422704 | EJeanneau51 | 2022-07-04 04:11:46 | CHamelyn18 | 2022-07-04 06:05:26 | 1h 53m 40s |
+| 5422794 | EJeanneau51 | 2022-07-04 04:13:15 | MNowlan75 | 2022-07-04 06:56:59 | 2h 43m 44s |
+| 5422894 | EJeanneau51 | 2022-07-04 04:14:54 | JBlakemore80 | 2022-07-04 07:32:22 | 3h 17m 28s |
+| 5423184 | EJeanneau51 | 2022-07-04 04:19:43 | VSoanes14 | 2022-07-04 08:20:08 | 4h 00m 25s |
+
+### Cross-check against Part 3 flags
+
+| Account | Part 3 flag | Slots | Expected | Chance probability |
+|---|---|---:|---:|---:|
+| Admin | Not an employee; 100% failures | 0 | 0.90 | 0.4051 (chance of 0) |
+| EJeanneau51 | 82% failures; inactive 45 days | 0 | 1.66 | 0.1904 (chance of 0) |
+| KMathwen54 | Post-termination logins | 3 | 1.78 | 0.2634 |
+| BAldington1 | Post-termination logins | 1 | 1.21 | 0.7023 |
+| DOlech99 | Post-termination logins | 0 | 0.72 | 0.4844 (chance of 0) |
+| HMacMenamin51 | Post-termination logins | 10 | 6.45 | 0.1188 |
+| RGiannoni72 | Post-termination logins | 0 | 1.92 | 0.1471 (chance of 0) |
+| AFilon70 | Inactive 107 days | 1 | 0.97 | 0.6221 |
+
+**EJeanneau51 on the gap dates:** 167 attempts; expected 685.8 from its share of the whole log, or 167.9 from its share in the gap months (2022-05, 2022-06, 2022-08). Active within 1 hour of 173 of 418 gaps.
+
+**ECarluccio12 on 2022-07-04:** 0 attempts.
+
+Full detail: `gap_neighbors.csv` (one row per gap) and `backward_time_rows.csv` (one row per backward-time entry).
+
 ## Part 5 - Holidays
 
 _Not computed yet._
