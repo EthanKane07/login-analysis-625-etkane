@@ -333,7 +333,36 @@ Full list (73 users): `holiday_july4_users.csv`.
 
 ## Part 6 - Travel distance
 
-_Not computed yet._
+### Travel distance between consecutive U.S. logins
+
+Method: all logins are paired with the same user's previous login (sorted by LoginDateTime, then LogEntry), then only pairs where **both** logins are in the U.S. are kept, so a foreign login in between breaks the chain. Failed attempts are included. Distance uses the haversine formula (Earth radius 3,958.8 miles). Zero elapsed time: speed is infinite if the distance is over 100 miles, otherwise no speed is computed (477 zero-time pairs, 0 over 100 miles). U.S. pairs analyzed: **1,281,987**.
+
+**Threshold:** ImpliedMPH > 75 **and** DistanceMiles > 100. Over 75 mph is faster than anyone could sustain by car, so a pair above it implies a flight, a VPN or location error, or more than one person using the account. The 100-mile floor keeps approximate lat/long from creating false flags.
+
+- **Flagged pairs: 44** (users: MPiddlesden66 (44))
+- **Same-day flagged pairs: 0**
+- Maximum implied speed in the data: 219.4 mph (MPiddlesden66, Illinois to California, 1,782 miles in 8.12 hours)
+- Under a stricter >600 mph and >100 mile rule (faster than a commercial jet): 0 pairs
+- Sensitivity check, >50 mph and >100 miles: 73 pairs from 6 users
+
+**First 10 flagged pairs:**
+
+| UserName | LogEntry1 | LogEntry2 | LoginDateTime1 | LoginDateTime2 | State1 | State2 | Miles | Hours | MPH | SameDay |
+|---|---:|---:|---|---|---|---|---:|---:|---:|---|
+| MPiddlesden66 | 5049939 | 5051115 | 2022-05-02 15:47:44 | 2022-05-03 08:01:30 | California | Illinois | 1,788.37 | 16.23 | 110.2 | False |
+| MPiddlesden66 | 5066361 | 5067041 | 2022-05-04 19:41:31 | 2022-05-05 07:51:04 | Illinois | California | 1,782.38 | 12.16 | 146.6 | False |
+| MPiddlesden66 | 5074297 | 5075086 | 2022-05-05 19:00:59 | 2022-05-06 07:49:47 | California | Illinois | 1,782.38 | 12.81 | 139.1 | False |
+| MPiddlesden66 | 5107262 | 5110298 | 2022-05-11 14:11:56 | 2022-05-12 08:08:11 | Illinois | California | 1,761.78 | 17.94 | 98.2 | False |
+| MPiddlesden66 | 5117200 | 5117863 | 2022-05-12 19:28:20 | 2022-05-13 07:54:14 | California | Illinois | 1,761.78 | 12.43 | 141.7 | False |
+| MPiddlesden66 | 5174115 | 5179696 | 2022-05-23 11:21:29 | 2022-05-24 07:53:58 | Illinois | California | 1,782.38 | 20.54 | 86.8 | False |
+| MPiddlesden66 | 5229025 | 5231342 | 2022-06-01 15:57:26 | 2022-06-02 08:07:22 | Illinois | California | 1,766.31 | 16.17 | 109.3 | False |
+| MPiddlesden66 | 5300683 | 5301005 | 2022-06-13 23:10:54 | 2022-06-14 07:49:18 | California | Illinois | 1,766.31 | 8.64 | 204.4 | False |
+| MPiddlesden66 | 5324631 | 5324938 | 2022-06-16 23:46:07 | 2022-06-17 07:53:28 | Illinois | California | 1,782.38 | 8.12 | 219.4 | False |
+| MPiddlesden66 | 5403323 | 5404689 | 2022-06-29 16:55:46 | 2022-06-30 07:50:00 | Illinois | California | 1,782.38 | 14.90 | 119.6 | False |
+
+Full list: `distance_flags.csv`.
+
+![Consecutive U.S. logins: distance vs. time between them](charts/part6_distance_vs_time.png)
 
 ## Part 7 - Own exploration
 
