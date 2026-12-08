@@ -366,4 +366,38 @@ Full list: `distance_flags.csv`.
 
 ## Part 7 - Own exploration
 
-_Not computed yet._
+### Failures followed by a success from a different IP
+
+Method: all attempts sorted by UserName, LoginDateTime, LogEntry (Admin excluded: it never succeeds). A case is a successful login right after 5 or more consecutive failures by the same user. "IP changed" means the success IP differs from the last failure's IP. An IP is "usual" for a user if it carries at least 1% of that user's other logins (excluding the success itself, or the run's own failures for the failure IP). An exception is a case where either IP is not usual or the countries differ.
+
+- Successes after 5+ consecutive failures: **1,039**
+- Of those, IP changed: **54** (5.2%), by 44 users on 44 dates
+- Minutes from last failure to success: min 113.0, median 1,329.5, max 5,707.0
+- Success IP is a usual IP: 54 of 54 (share of the user's other logins: 1.74% to 15.80%)
+- Failure IP is a usual IP: 53 of 54
+- Same state: 53 of 54; same country: 53 of 54
+- Failure runs that used more than one IP: 7
+- Users with 2 or more cases: ABragger43 (3), GDunstone64 (3), CLarderot58 (2), EMaclaine19 (2), JDurn71 (2), JGuerra86 (2), MLindwall22 (2), TMcBain2 (2); users with 1 case: 36
+
+**Single exception:** EJeanneau51 on 2022-07-04 (8,444 failures from North Korea, then a success from Illinois, United States, 113 minutes later). This activity is covered in Part 5.
+
+**Rate comparison (what normal looks like):** (a) Any two consecutive attempts by a user: 5.40% (69,663 of 1,290,432); (b) Success right after a success: 4.83% (40,951 of 847,395); (c) Success right after 5+ failures: 5.20% (54 of 1,039).
+
+**10 cases closest to looking unusual** (lowest usual-IP share, the smaller of the success and failure IP shares):
+
+| UserName | Date | Failures in run | Minutes gap | Success IP share | Failure IP share | Fail state | Success state |
+|---|---|---:|---:|---:|---:|---|---|
+| EJeanneau51 | 2022-07-04 | 8,444 | 113.0 | 1.74% | 0.00% | Pyongyang | Illinois |
+| PDavion82 | 2022-10-13 | 5 | 939.7 | 2.06% | 12.16% | Illinois | Illinois |
+| JGuerra86 | 2022-05-18 | 10 | 1,188.6 | 6.98% | 2.39% | Michigan | Michigan |
+| CAhearne81 | 2022-06-14 | 5 | 1,330.8 | 9.35% | 2.52% | Illinois | Illinois |
+| GJiroutek95 | 2022-08-25 | 5 | 1,356.9 | 6.50% | 2.54% | Illinois | Illinois |
+| BBlint37 | 2022-10-15 | 5 | 1,230.5 | 10.70% | 2.67% | Illinois | Illinois |
+| JGuerra86 | 2022-05-12 | 5 | 1,353.2 | 2.78% | 6.63% | Michigan | Michigan |
+| ERaper99 | 2022-11-30 | 5 | 1,003.8 | 2.90% | 8.63% | Illinois | Illinois |
+| RKolyagin2 | 2022-07-14 | 5 | 1,449.3 | 2.90% | 4.31% | Illinois | Illinois |
+| MRushworth72 | 2022-11-18 | 6 | 774.4 | 8.47% | 3.11% | Illinois | Illinois |
+
+Full list: `failure_run_ip_changes.csv`.
+
+![IP change rate: after a run of failures vs. normal](charts/part7_ip_change_rate.png)

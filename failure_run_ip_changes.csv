@@ -1,0 +1,55 @@
+UserName,Date,RunLength,RunIPs,LastFailLogEntry,SuccessLogEntry,LastFailIP,SuccessIP,MinutesGap,SuccessIPSharePct,FailIPSharePct,FailState,SuccessState,FailCountry,SuccessCountry,Exception
+AAkett29,2022-10-17,6,1,6057209,6060267,98.233.193.101,173.66.207.26,2625.7,6.86,6.61,District of Columbia,District of Columbia,United States,United States,False
+ABragger43,2022-05-19,6,1,5145614,5152599,50.244.53.59,98.228.56.51,1343.7,9.79,4.0,Illinois,Illinois,United States,United States,False
+ABragger43,2022-07-14,5,1,5484011,5492248,73.246.117.19,216.171.10.27,1409.6,5.07,5.92,Illinois,Illinois,United States,United States,False
+ABragger43,2022-09-09,5,1,5832064,5835857,67.173.96.119,73.8.166.79,1056.0,4.27,5.04,Illinois,Illinois,United States,United States,False
+ABruckmann49,2022-08-18,5,1,5706098,5707162,107.77.207.53,166.147.98.223,830.1,3.61,9.0,Missouri,Missouri,United States,United States,False
+AEmerson29,2022-08-18,5,1,5704926,5710251,165.254.183.26,99.20.143.159,1237.6,7.22,7.68,Illinois,Illinois,United States,United States,False
+AResdale88,2022-08-03,5,1,5609322,5613083,70.208.1.120,107.107.58.139,1135.6,9.39,5.94,Kansas,Kansas,United States,United States,False
+BBlint37,2022-10-15,5,1,6050672,6055866,50.244.53.59,73.8.166.79,1230.5,10.7,2.67,Illinois,Illinois,United States,United States,False
+BCorriea41,2022-06-02,6,1,5229461,5231628,73.8.164.218,99.20.143.159,969.0,7.58,5.98,Illinois,Illinois,United States,United States,False
+BCreamen6,2022-05-04,5,2,5051187,5059129,50.244.53.59,216.171.10.27,1437.4,7.06,8.72,Illinois,Illinois,United States,United States,False
+BFredy3,2022-07-28,5,1,5574441,5577583,165.254.183.26,73.8.164.218,1080.2,4.43,5.19,Illinois,Illinois,United States,United States,False
+BSimonini87,2022-09-23,6,1,5914329,5920863,128.187.116.4,174.23.26.89,1350.4,6.81,6.86,Utah,Utah,United States,United States,False
+CAhearne81,2022-06-14,5,1,5294708,5301481,108.246.122.47,24.148.73.36,1330.8,9.35,2.52,Illinois,Illinois,United States,United States,False
+CButcher12,2022-08-23,7,1,5732854,5738517,136.36.200.57,128.187.116.13,948.3,9.94,13.87,Utah,Utah,United States,United States,False
+CLarderot58,2022-05-25,7,3,5180981,5188915,67.173.96.119,73.8.164.218,1433.6,6.07,8.97,Illinois,Illinois,United States,United States,False
+CLarderot58,2022-09-01,6,1,5792257,5794445,165.254.183.26,216.171.10.27,827.8,5.29,7.17,Illinois,Illinois,United States,United States,False
+CRenvoys90,2022-09-15,5,1,5861201,5870568,216.171.10.27,73.211.180.12,2320.3,4.09,8.2,Illinois,Illinois,United States,United States,False
+DJarrold57,2022-09-09,8,1,5831440,5836388,73.8.166.79,216.171.10.26,1208.3,4.54,6.24,Illinois,Illinois,United States,United States,False
+DVitet93,2022-08-29,5,1,5752512,5769389,216.171.10.26,67.173.96.119,5609.6,15.8,5.26,Illinois,Illinois,United States,United States,False
+EJeanneau51,2022-07-04,8444,100,5431188,5423201,175.45.176.63,165.254.183.26,113.0,1.74,0.0,Pyongyang,Illinois,North Korea,United States,True
+EMaclaine19,2022-09-08,7,1,5824579,5827964,98.233.193.101,173.66.207.26,1119.0,3.76,9.43,District of Columbia,District of Columbia,United States,United States,False
+EMaclaine19,2022-11-21,8,2,6266017,6276039,71.191.7.173,129.2.114.112,4318.2,3.89,3.46,District of Columbia,District of Columbia,United States,United States,False
+ERaper99,2022-11-30,5,1,6326501,6331634,98.212.152.210,24.15.48.169,1003.8,2.9,8.63,Illinois,Illinois,United States,United States,False
+GDunstone64,2022-05-11,5,1,5098196,5105488,70.213.19.113,50.156.42.123,1397.3,7.83,6.17,California,California,United States,United States,False
+GDunstone64,2022-05-19,6,1,5150300,5156117,50.156.42.123,162.227.166.54,1273.0,7.52,7.65,California,California,United States,United States,False
+GDunstone64,2022-11-10,5,1,6202392,6216979,76.102.54.131,162.227.166.54,2699.6,7.52,4.31,California,California,United States,United States,False
+GJiroutek95,2022-08-25,5,1,5743928,5750533,73.8.166.79,67.162.113.134,1356.9,6.5,2.54,Illinois,Illinois,United States,United States,False
+JDelf34,2022-10-24,5,1,6089720,6100049,216.171.10.27,98.228.56.51,4309.6,7.57,7.98,Illinois,Illinois,United States,United States,False
+JDurn71,2022-06-03,5,1,5236045,5239433,64.64.251.186,108.243.213.166,1106.1,3.94,12.14,California,California,United States,United States,False
+JDurn71,2022-08-31,5,1,5781396,5785659,64.64.251.186,98.154.30.169,1161.3,4.38,12.14,California,California,United States,United States,False
+JGuerra86,2022-05-12,5,1,5104923,5111495,50.133.2.49,141.213.162.117,1353.2,2.78,6.63,Michigan,Michigan,United States,United States,False
+JGuerra86,2022-05-18,10,1,5142201,5146682,141.213.162.117,208.54.40.214,1188.6,6.98,2.39,Michigan,Michigan,United States,United States,False
+JGuye52,2022-11-21,6,1,6258323,6275967,73.246.117.19,172.2.80.54,5707.0,7.97,4.63,Illinois,Illinois,United States,United States,False
+JOgelbe39,2022-08-23,6,1,5716911,5733142,98.228.56.51,73.246.117.19,5532.5,7.86,5.67,Illinois,Illinois,United States,United States,False
+JSorro82,2022-09-12,5,1,5843182,5849298,73.246.117.19,73.211.180.12,3761.7,9.59,5.68,Illinois,Illinois,United States,United States,False
+KAyrton63,2022-10-20,5,1,6080612,6083400,216.171.10.27,216.171.10.26,1021.9,11.46,4.24,Illinois,Illinois,United States,United States,False
+KManthorpe95,2022-07-22,5,1,5536315,5543032,50.244.53.59,216.171.10.132,1319.5,6.19,11.47,Illinois,Illinois,United States,United States,False
+KYitzhakof18,2022-10-06,6,1,5991053,5997035,24.15.48.169,73.8.166.79,1241.7,7.5,7.52,Illinois,Illinois,United States,United States,False
+LEvennett22,2022-09-10,5,1,5834973,5844541,64.134.191.231,166.147.102.47,2618.0,6.45,7.63,Kansas,Kansas,United States,United States,False
+MCowdray63,2022-05-27,7,2,5188098,5204463,73.8.166.79,98.212.152.210,2876.9,6.62,6.25,Illinois,Illinois,United States,United States,False
+MForrestor62,2022-11-07,8,2,6186246,6189247,24.15.48.163,67.162.113.134,2889.6,4.66,5.12,Illinois,Illinois,United States,United States,False
+MLindwall22,2022-08-29,5,1,5764600,5773675,216.171.10.27,98.212.152.210,4174.8,11.0,7.47,Illinois,Illinois,United States,United States,False
+MLindwall22,2022-09-13,6,1,5851828,5859158,216.171.10.27,172.2.80.54,1366.8,7.01,7.39,Illinois,Illinois,United States,United States,False
+MRushworth72,2022-11-18,6,1,6264235,6265167,24.15.48.163,216.171.10.132,774.4,8.47,3.11,Illinois,Illinois,United States,United States,False
+MVedeniktov67,2022-05-09,5,1,5077132,5085881,128.187.116.4,128.187.116.13,4094.5,7.48,4.88,Utah,Utah,United States,United States,False
+NWhitbread96,2022-06-07,5,1,5256630,5263210,136.36.200.57,128.187.116.10,1275.6,6.36,6.32,Utah,Utah,United States,United States,False
+PDavion82,2022-10-13,5,1,6039360,6043254,209.197.20.235,205.178.81.232,939.7,2.06,12.16,Illinois,Illinois,United States,United States,False
+REldred13,2022-07-27,5,1,5562897,5569662,67.173.96.119,73.8.166.79,1374.8,4.71,7.86,Illinois,Illinois,United States,United States,False
+RHambleton33,2022-11-30,5,1,6322092,6327483,128.187.116.13,128.187.116.9,1234.6,4.54,4.16,Utah,Utah,United States,United States,False
+RKolyagin2,2022-07-14,5,2,5484470,5492996,24.15.48.169,73.211.180.12,1449.3,2.9,4.31,Illinois,Illinois,United States,United States,False
+SMaddison11,2022-09-16,5,1,5875977,5877892,98.228.56.51,67.173.96.119,1002.8,5.94,7.24,Illinois,Illinois,United States,United States,False
+TMcBain2,2022-05-25,6,1,5185858,5188215,73.71.85.52,76.102.54.131,994.2,6.13,12.92,California,California,United States,United States,False
+TMcBain2,2022-09-07,9,1,5813950,5820457,73.71.85.52,104.129.202.74,1328.3,7.55,12.76,California,California,United States,United States,False
+VHallifax56,2022-11-07,7,1,6185462,6190577,165.254.183.26,98.228.56.51,3796.1,8.59,4.87,Illinois,Illinois,United States,United States,False
