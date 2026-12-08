@@ -32,11 +32,155 @@ Other definitions, for transparency: 19.64 including `Admin`; 19.51 averaging ea
 
 ## Part 3 - Employee analysis
 
-_Not computed yet._
+### Employee login totals
+
+`employee_logins.csv`: **1,474 rows** (one per employee in employee_data.csv; employees LEFT JOIN log, so employees with no logins show 0 / 0).
+
+- Employees with at least one attempt: 471
+- Employees with no attempts in the log: 1,003
+- Attempts covered: 1,290,903 = 1,292,180 total minus 1,277 by usernames not in employee_data.csv
+
+### Username failure rates (top 15)
+
+All 472 usernames that appear in the log, whether or not they match an employee. Failure rate = failed ÷ total attempts. Sorted by failure rate, then total attempts, then UserName.
+
+For comparison: overall failure rate 19.85%; median username 18.69%.
+
+| Rank | UserName | Total attempts | Failed | Failure rate | Employee? |
+|---:|---|---:|---:|---:|---|
+| 1 | Admin | 1,277 | 1,277 | 100.00% | No |
+| 2 | EJeanneau51 | 10,526 | 8,630 | 81.99% | Yes |
+| 3 | ABragger43 | 2,504 | 1,429 | 57.07% | Yes |
+| 4 | LEvennett22 | 1,473 | 786 | 53.36% | Yes |
+| 5 | MVedeniktov67 | 2,569 | 1,218 | 47.41% | Yes |
+| 6 | GDunstone64 | 2,580 | 1,215 | 47.09% | Yes |
+| 7 | MCowdray63 | 1,239 | 570 | 46.00% | Yes |
+| 8 | EMaclaine19 | 2,235 | 1,008 | 45.10% | Yes |
+| 9 | SSpeariett40 | 1,320 | 580 | 43.94% | Yes |
+| 10 | EDoveston85 | 4,220 | 1,748 | 41.42% | Yes |
+| 11 | JGuerra86 | 2,266 | 928 | 40.95% | Yes |
+| 12 | WDeller12 | 1,643 | 654 | 39.81% | Yes |
+| 13 | ZGirodias96 | 2,090 | 816 | 39.04% | Yes |
+| 14 | LMaylor89 | 1,356 | 510 | 37.61% | Yes |
+| 15 | MForrestor62 | 1,161 | 427 | 36.78% | Yes |
+
+![Top 15 usernames by login failure rate](charts/part3_failure_rates.png)
+
+### Logins after termination
+
+Logins dated one day or more after the employee's EndDate: **4,595** (3,413 successful, 1,182 failed) by **5** former employees. Log INNER JOIN employees with an EndDate; employees with a blank EndDate are excluded, not compared. Logins on the EndDate itself are not counted.
+
+**By employee:**
+
+| UserName | EmployeeName | EndDate | First login after | Last login after | Successes | Failures | Total |
+|---|---|---|---|---|---:|---:|---:|
+| KMathwen54 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | 2022-11-30 | 2,289 | 966 | 3,255 |
+| BAldington1 | Bancroft Aldington | 2022-10-04 | 2022-10-05 | 2022-11-29 | 379 | 79 | 458 |
+| DOlech99 | Dennie Olech | 2022-09-28 | 2022-09-29 | 2022-11-30 | 409 | 31 | 440 |
+| HMacMenamin51 | Hugues MacMenamin | 2022-11-18 | 2022-11-21 | 2022-11-30 | 239 | 80 | 319 |
+| RGiannoni72 | Richard Giannoni | 2022-11-22 | 2022-11-23 | 2022-11-30 | 97 | 26 | 123 |
+
+**First 10 rows** (sorted by LogEntry):
+
+| LogEntry | EmployeeName | EndDate | LoginDate | LoginSuccess |
+|---:|---|---|---|---|
+| 5046603 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5046729 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046733 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5046741 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047269 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047279 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047291 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+| 5047297 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047319 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Success |
+| 5047833 | Kameko Mathwen | 2013-09-14 | 2022-05-02 | Failure |
+
+The full list is in `post_termination_logins.csv` because it has 4,595 rows.
+
+### Inactive accounts (not terminated, 30+ days without a login)
+
+Choices: "not terminated" means a blank EndDate only, and only successful logins count as a login. All four combinations of these two choices give the same 2 accounts.
+
+As of 2022-12-01: **2** of 466 current employees with at least one successful login have not logged in for 30 or more days.
+
+| UserName | LastLoginDate | TimeToLogin (days) |
+|---|---|---:|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
+### Login attempts by usernames not in the employee file
+
+Log ANTI-JOIN employees: log rows whose UserName does not appear in employee_data.csv.
+
+- **Unmatched attempts:** 1,277 (by username: `Admin` (1,277))
+- **Succeeded:** 0 | **Failed:** 1,277
+
+**Unmatched failures by country:**
+
+| Country | Failed attempts |
+|---|---:|
+| China | 220 |
+| Canada | 168 |
+| Germany | 159 |
+| United Kingdom | 96 |
+| Taiwan | 63 |
+| Australia | 56 |
+| Hong Kong S.A.R. | 55 |
+| South Korea | 51 |
+| Netherlands | 42 |
+| Italy | 40 |
+| India | 39 |
+| Japan | 32 |
+| Belgium | 31 |
+| Colombia | 21 |
+| Switzerland | 20 |
+| Israel | 18 |
+| Mexico | 17 |
+| Spain | 16 |
+| Thailand | 13 |
+| Turkey | 13 |
+| Sweden | 10 |
+| France | 9 |
+| New Zealand | 9 |
+| Austria | 8 |
+| Finland | 6 |
+| Russia | 6 |
+| Brazil | 5 |
+| Greece | 5 |
+| Kenya | 5 |
+| Malaysia | 5 |
+| Norway | 5 |
+| Trinidad and Tobago | 5 |
+| Bahamas | 4 |
+| Costa Rica | 4 |
+| Czechia | 4 |
+| Guatemala | 4 |
+| Ireland | 4 |
+| Uruguay | 4 |
+| Chile | 2 |
+| Denmark | 1 |
+| Philippines | 1 |
+| Vietnam | 1 |
+| **Total (42 countries)** | **1,277** |
+
+Context: 1,277 of 1,277 attempts from outside the United States and North Korea are by usernames not in the employee file.
+
+North Korea: 8,444 attempts in the log; 0 of them are from Admin and 0 are by any username not in the employee file.
 
 ## Part 4 - Data integrity
 
-_Not computed yet._
+### Missing log entries
+
+LogEntry should increase by exactly 1 for every attempt. Range checked: from the smallest to the largest LogEntry in the log.
+
+- Smallest / largest LogEntry: 5,042,020 / 6,334,638
+- Expected entries in that range: 1,292,619
+- Entries actually in the log: 1,292,180
+- **Missing LogEntry numbers (total): 439**
+- Duplicate LogEntry values: 0
+- Gaps (runs of consecutive missing numbers): 418 (399 of 1 number, 17 of 2 numbers, 2 of 3 numbers)
+
+The full list of missing numbers is in `missing_log_entries.csv`, sorted ascending.
 
 ## Part 5 - Holidays
 

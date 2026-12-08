@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 import matplotlib
+import matplotlib.patches  # noqa: E402,F401
+import matplotlib.ticker  # noqa: E402,F401
 
 matplotlib.use("Agg")  # non-interactive backend: charts are saved to files only
 import matplotlib.pyplot as plt  # noqa: E402
@@ -204,7 +206,326 @@ def part2_basics(log, emp, facts):
                  f"{avg_emp_each:.2f} averaging each employee's own per-active-day average.")
 
 
-PARTS = [part2_basics]
+def part3_employee_logins(log, emp, facts):
+    """Part 3 (piece 1): successful and failed logins for every employee.
+
+    Join: employees LEFT JOIN per-username log counts, so every employee appears
+    (including those with no logins) and non-employee usernames (e.g. Admin) do not.
+    Only the two count columns are filled with 0, per the handout's "(0 if none)".
+    """
+    counts = (
+        log.groupby(["UserName", "LoginSuccess"]).size()
+        .unstack(fill_value=0)
+        .reindex(columns=["Success", "Failure"], fill_value=0)
+        .rename(columns={"Success": "SuccessfulLogins", "Failure": "FailedLogins"})
+        .reset_index()
+    )
+    out = emp[["UserName", "FirstName", "LastName"]].merge(
+        counts, on="UserName", how="left", validate="one_to_one"
+    )
+    out["EmployeeName"] = out["FirstName"] + " " + out["LastName"]
+    out[["SuccessfulLogins", "FailedLogins"]] = (
+        out[["SuccessfulLogins", "FailedLogins"]].fillna(0).astype(int)
+    )
+    out = out[["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]]
+    out = out.sort_values(
+        ["SuccessfulLogins", "UserName"], ascending=[False, True], kind="mergesort"
+    ).reset_index(drop=True)
+
+    # Checks: one row per employee, and only non-employee attempts left out.
+    if len(out) != len(emp) or out["UserName"].duplicated().any():
+        sys.exit("ERROR: employee_logins row count does not equal one row per employee.")
+    non_emp_attempts = int((~log["UserName"].isin(emp["UserName"])).sum())
+    csv_attempts = int(out["SuccessfulLogins"].sum() + out["FailedLogins"].sum())
+    if csv_attempts != len(log) - non_emp_attempts:
+        sys.exit("ERROR: employee_logins attempt total does not reconcile to the log.")
+
+    name = save_csv(out, "employee_logins.csv")
+    active = int(((out["SuccessfulLogins"] + out["FailedLogins"]) > 0).sum())
+    facts.add(3, "### Employee login totals")
+    facts.add(3, f"`{name}`: **{len(out):,} rows** (one per employee in employee_data.csv; "
+                 "employees LEFT JOIN log, so employees with no logins show 0 / 0).\n\n"
+                 f"- Employees with at least one attempt: {active:,}\n"
+                 f"- Employees with no attempts in the log: {len(out) - active:,}\n"
+                 f"- Attempts covered: {csv_attempts:,} = {len(log):,} total minus "
+                 f"{non_emp_attempts:,} by usernames not in employee_data.csv")
+
+
+def part3_failure_rates(log, emp, facts):
+    """Part 3 (piece 2): failure rate for every username in the log (employee or not)."""
+    rates = (
+        log.assign(IsFailure=log["LoginSuccess"] == "Failure")
+        .groupby("UserName")["IsFailure"]
+        .agg(TotalAttempts="size", FailedAttempts="sum")
+        .reset_index()
+    )
+    rates["FailedAttempts"] = rates["FailedAttempts"].astype(int)
+    rates["FailureRate"] = rates["FailedAttempts"] / rates["TotalAttempts"]
+    rates["IsEmployee"] = rates["UserName"].isin(emp["UserName"]).map({True: "Yes", False: "No"})
+    rates = rates.sort_values(
+        ["FailureRate", "TotalAttempts", "UserName"],
+        ascending=[False, False, True], kind="mergesort",
+    ).reset_index(drop=True)
+    top = rates.head(15)
+
+    overall = (log["LoginSuccess"] == "Failure").mean()
+    median = rates["FailureRate"].median()
+
+    # Chart A: horizontal bars of the top 15, colored by employee vs. non-employee
+    plot = top.iloc[::-1]  # highest rate at the top
+    colors = ["#C44E52" if e == "No" else "#4C72B0" for e in plot["IsEmployee"]]
+    fig, ax = plt.subplots(figsize=(9, 6))
+    bars = ax.barh(plot["UserName"], plot["FailureRate"] * 100, color=colors)
+    ax.bar_label(
+        bars,
+        labels=[f"{r * 100:.1f}%  ({f:,} / {t:,})" for r, f, t in
+                zip(plot["FailureRate"], plot["FailedAttempts"], plot["TotalAttempts"])],
+        padding=3, fontsize=8,
+    )
+    ax.axvline(overall * 100, color="gray", linestyle="--", linewidth=1)
+    ax.text(overall * 100, 1.005, f"overall {overall * 100:.2f}%", color="gray",
+            fontsize=8, ha="center", va="bottom", transform=ax.get_xaxis_transform())
+    ax.set_title("Top 15 usernames by login failure rate", pad=16)
+    ax.set_xlim(0, 125)
+    ax.set_xlabel("Failure rate (%)  -  label shows failed / total attempts")
+    ax.legend(
+        handles=[matplotlib.patches.Patch(color="#4C72B0", label="Matches an employee"),
+                 matplotlib.patches.Patch(color="#C44E52", label="Not in employee_data.csv")],
+        loc="lower right", fontsize=8,
+    )
+    chart = save_chart(fig, "part3_failure_rates")
+
+    table = ["| Rank | UserName | Total attempts | Failed | Failure rate | Employee? |",
+             "|---:|---|---:|---:|---:|---|"]
+    table += [
+        f"| {i} | {r.UserName} | {r.TotalAttempts:,} | {r.FailedAttempts:,} | "
+        f"{r.FailureRate * 100:.2f}% | {r.IsEmployee} |"
+        for i, r in enumerate(top.itertuples(), start=1)
+    ]
+    facts.add(3, "### Username failure rates (top 15)")
+    facts.add(3, f"All {len(rates):,} usernames that appear in the log, whether or not they match "
+                 "an employee. Failure rate = failed ÷ total attempts. Sorted by failure rate, "
+                 "then total attempts, then UserName.\n\n"
+                 f"For comparison: overall failure rate {overall * 100:.2f}%; "
+                 f"median username {median * 100:.2f}%.")
+    facts.add(3, "\n".join(table))
+    facts.add(3, f"![Top 15 usernames by login failure rate]({chart})")
+
+
+def part3_post_termination(log, emp, facts):
+    """Part 3 (piece 3): logins dated one day or more after the employee's EndDate.
+
+    Join: log INNER JOIN terminated employees only. Employees with a blank EndDate
+    are dropped first, so they are excluded rather than compared.
+    """
+    terminated = emp[emp["EndDate"].notna()][["UserName", "FirstName", "LastName", "EndDate"]]
+    joined = log[["LogEntry", "UserName", "Date", "LoginSuccess"]].merge(
+        terminated, on="UserName", how="inner", validate="many_to_one"
+    )
+    after = joined[(joined["Date"] - joined["EndDate"]).dt.days >= 1].copy()
+    after["EmployeeName"] = after["FirstName"] + " " + after["LastName"]
+    after = after.sort_values("LogEntry", kind="mergesort").reset_index(drop=True)
+
+    # Checks
+    if after["EndDate"].isna().any():
+        sys.exit("ERROR: a post-termination row has a blank EndDate.")
+    if ((after["Date"] - after["EndDate"]).dt.days < 1).any():
+        sys.exit("ERROR: a post-termination row is not at least one day after EndDate.")
+    n_success = int((after["LoginSuccess"] == "Success").sum())
+    n_failure = int((after["LoginSuccess"] == "Failure").sum())
+    if n_success + n_failure != len(after):
+        sys.exit("ERROR: post-termination successes + failures do not equal the count.")
+
+    out = pd.DataFrame({
+        "LogEntry": after["LogEntry"],
+        "EmployeeName": after["EmployeeName"],
+        "EndDate": after["EndDate"].dt.strftime("%Y-%m-%d"),
+        "LoginDate": after["Date"].dt.strftime("%Y-%m-%d"),
+        "LoginSuccess": after["LoginSuccess"],
+    })
+    name = save_csv(out, "post_termination_logins.csv")
+
+    # Per-employee summary
+    summary = (
+        after.groupby(["UserName", "EmployeeName", "EndDate"])
+        .agg(FirstLogin=("Date", "min"), LastLogin=("Date", "max"),
+             Successes=("LoginSuccess", lambda s: int((s == "Success").sum())),
+             Failures=("LoginSuccess", lambda s: int((s == "Failure").sum())),
+             Total=("LogEntry", "size"))
+        .reset_index()
+        .sort_values(["Total", "UserName"], ascending=[False, True], kind="mergesort")
+    )
+    sum_table = ["| UserName | EmployeeName | EndDate | First login after | Last login after "
+                 "| Successes | Failures | Total |",
+                 "|---|---|---|---|---|---:|---:|---:|"]
+    sum_table += [
+        f"| {r.UserName} | {r.EmployeeName} | {r.EndDate:%Y-%m-%d} | {r.FirstLogin:%Y-%m-%d} | "
+        f"{r.LastLogin:%Y-%m-%d} | {r.Successes:,} | {r.Failures:,} | {r.Total:,} |"
+        for r in summary.itertuples()
+    ]
+    head_table = ["| LogEntry | EmployeeName | EndDate | LoginDate | LoginSuccess |",
+                  "|---:|---|---|---|---|"]
+    head_table += [
+        f"| {r.LogEntry} | {r.EmployeeName} | {r.EndDate} | {r.LoginDate} | {r.LoginSuccess} |"
+        for r in out.head(10).itertuples()
+    ]
+
+    facts.add(3, "### Logins after termination")
+    facts.add(3, f"Logins dated one day or more after the employee's EndDate: **{len(out):,}** "
+                 f"({n_success:,} successful, {n_failure:,} failed) by "
+                 f"**{len(summary)}** former employees. Log INNER JOIN employees with an EndDate; "
+                 "employees with a blank EndDate are excluded, not compared. Logins on the "
+                 "EndDate itself are not counted.")
+    facts.add(3, "**By employee:**\n\n" + "\n".join(sum_table))
+    facts.add(3, "**First 10 rows** (sorted by LogEntry):\n\n" + "\n".join(head_table))
+    facts.add(3, f"The full list is in `{name}` because it has {len(out):,} rows.")
+
+
+def stale_accounts(log, emp, include_future_end, successes_only, min_days=30):
+    """Current employees with at least one login whose last login is min_days+ before AS_OF."""
+    current = emp["EndDate"].isna()
+    if include_future_end:
+        current = current | (emp["EndDate"] > AS_OF)
+    logins = log[log["LoginSuccess"] == "Success"] if successes_only else log
+    last = (
+        logins[["UserName", "Date"]]
+        .merge(emp.loc[current, ["UserName"]], on="UserName", how="inner")
+        .groupby("UserName")["Date"].max()
+        .rename("LastLoginDate")
+        .reset_index()
+    )
+    last["TimeToLogin"] = (AS_OF - last["LastLoginDate"]).dt.days
+    stale = last[last["TimeToLogin"] >= min_days].sort_values(
+        ["TimeToLogin", "UserName"], ascending=[False, True], kind="mergesort"
+    ).reset_index(drop=True)
+    return stale, len(last)
+
+
+def part3_stale_accounts(log, emp, facts):
+    """Part 3 (piece 4): current employees with no login for 30+ days as of 2022-12-01.
+
+    Chosen: (1a) not terminated = blank EndDate only; (2b) only successful logins count.
+    Join: current employees INNER JOIN log, so employees with no login are excluded.
+    """
+    stale, eligible = stale_accounts(log, emp, include_future_end=False, successes_only=True)
+    if (stale["TimeToLogin"] <= 0).any():
+        sys.exit("ERROR: TimeToLogin must be positive.")
+
+    # Re-run the other three combinations so the transparency note is computed, not typed.
+    alternatives = [
+        stale_accounts(log, emp, include_future_end=f, successes_only=s)[0]["UserName"].tolist()
+        for f, s in [(False, False), (True, True), (True, False)]
+    ]
+    same = all(a == stale["UserName"].tolist() for a in alternatives)
+    note = (f"All four combinations of these two choices give the same {len(stale)} accounts."
+            if same else "Note: the other combinations of these choices give different results.")
+
+    table = ["| UserName | LastLoginDate | TimeToLogin (days) |", "|---|---|---:|"]
+    table += [f"| {r.UserName} | {r.LastLoginDate:%Y-%m-%d} | {r.TimeToLogin} |"
+              for r in stale.itertuples()]
+
+    facts.add(3, "### Inactive accounts (not terminated, 30+ days without a login)")
+    facts.add(3, "Choices: \"not terminated\" means a blank EndDate only, and only successful "
+                 f"logins count as a login. {note}")
+    facts.add(3, f"As of {AS_OF:%Y-%m-%d}: **{len(stale)}** of {eligible:,} current employees with "
+                 "at least one successful login have not logged in for 30 or more days.\n\n"
+                 + "\n".join(table))
+
+
+def part3_unmatched_usernames(log, emp, facts):
+    """Part 3 (piece 5): attempts by usernames not in employee_data.csv.
+
+    Join: log ANTI-JOIN employees (keep only log rows with no matching UserName).
+    """
+    is_emp = log["UserName"].isin(emp["UserName"])
+    unmatched = log[~is_emp]
+    n_total = len(unmatched)
+    n_success = int((unmatched["LoginSuccess"] == "Success").sum())
+    n_failure = int((unmatched["LoginSuccess"] == "Failure").sum())
+    if n_success + n_failure != n_total:
+        sys.exit("ERROR: unmatched successes + failures do not equal the unmatched total.")
+
+    by_user = (unmatched["UserName"].value_counts()
+               .rename_axis("UserName").reset_index(name="Attempts")
+               .sort_values(["Attempts", "UserName"], ascending=[False, True], kind="mergesort"))
+    by_country = (unmatched.loc[unmatched["LoginSuccess"] == "Failure", "Country"]
+                  .value_counts().rename_axis("Country").reset_index(name="Failures")
+                  .sort_values(["Failures", "Country"], ascending=[False, True], kind="mergesort"))
+    if int(by_country["Failures"].sum()) != n_failure:
+        sys.exit("ERROR: failures by country do not add up to the unmatched failure count.")
+
+    # Optional context: how much of the foreign (non-US, non-North Korea) activity is unmatched
+    foreign = log[~log["Country"].isin(["United States", "North Korea"])]
+    foreign_unmatched = int((~foreign["UserName"].isin(emp["UserName"])).sum())
+    nk = log[log["Country"] == "North Korea"]
+    nk_unmatched = int((~nk["UserName"].isin(emp["UserName"])).sum())
+    nk_admin = int((nk["UserName"] == "Admin").sum())
+
+    user_list = ", ".join(f"`{r.UserName}` ({r.Attempts:,})" for r in by_user.itertuples())
+    table = ["| Country | Failed attempts |", "|---|---:|"]
+    table += [f"| {r.Country} | {r.Failures:,} |" for r in by_country.itertuples()]
+    table += [f"| **Total ({len(by_country)} countries)** | **{n_failure:,}** |"]
+
+    facts.add(3, "### Login attempts by usernames not in the employee file")
+    facts.add(3, "Log ANTI-JOIN employees: log rows whose UserName does not appear in "
+                 "employee_data.csv.\n\n"
+                 f"- **Unmatched attempts:** {n_total:,} (by username: {user_list})\n"
+                 f"- **Succeeded:** {n_success:,} | **Failed:** {n_failure:,}")
+    facts.add(3, "**Unmatched failures by country:**\n\n" + "\n".join(table))
+    facts.add(3, f"Context: {foreign_unmatched:,} of {len(foreign):,} attempts from outside the "
+                 "United States and North Korea are by usernames not in the employee file.\n\n"
+                 f"North Korea: {len(nk):,} attempts in the log; {nk_admin:,} of them are from "
+                 f"Admin and {nk_unmatched:,} are by any username not in the employee file.")
+
+
+def part4_missing_entries(log, emp, facts):
+    """Part 4 (piece 1): every LogEntry number missing between the smallest and largest."""
+    entries = log["LogEntry"]
+    lo, hi = int(entries.min()), int(entries.max())
+    expected = hi - lo + 1
+
+    # Duplicates first: the expected - actual check below only holds without them.
+    dup_counts = entries.value_counts()
+    dups = dup_counts[dup_counts > 1].sort_index()
+    n_dup_values = len(dups)
+
+    present = set(entries.tolist())
+    missing = [n for n in range(lo, hi + 1) if n not in present]
+    if n_dup_values == 0 and expected - len(log) != len(missing):
+        sys.exit("ERROR: expected - actual does not equal the number of missing entries.")
+
+    out = pd.DataFrame({"MissingLogEntry": missing})
+    name = save_csv(out, "missing_log_entries.csv")
+
+    # Group consecutive missing numbers into gaps (blocks)
+    s = out["MissingLogEntry"]
+    block_id = (s.diff() != 1).cumsum()
+    sizes = s.groupby(block_id).size().value_counts().sort_index()
+    size_text = ", ".join(f"{cnt} of {size} number{'s' if size > 1 else ''}"
+                          for size, cnt in sizes.items())
+
+    lines = [
+        f"- Smallest / largest LogEntry: {lo:,} / {hi:,}",
+        f"- Expected entries in that range: {expected:,}",
+        f"- Entries actually in the log: {len(log):,}",
+        f"- **Missing LogEntry numbers (total): {len(missing):,}**",
+        f"- Duplicate LogEntry values: {n_dup_values:,}",
+        f"- Gaps (runs of consecutive missing numbers): {int(block_id.nunique()) if len(s) else 0:,}"
+        f" ({size_text})",
+    ]
+    facts.add(4, "### Missing log entries")
+    facts.add(4, "LogEntry should increase by exactly 1 for every attempt. Range checked: from the "
+                 "smallest to the largest LogEntry in the log.\n\n" + "\n".join(lines))
+    if n_dup_values:
+        dup_table = ["| LogEntry | Times it appears |", "|---:|---:|"]
+        dup_table += [f"| {k} | {v} |" for k, v in dups.items()]
+        facts.add(4, "**Duplicated LogEntry values** (reported only, nothing dropped):\n\n"
+                     + "\n".join(dup_table))
+    facts.add(4, f"The full list of missing numbers is in `{name}`, sorted ascending.")
+
+
+PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
+         part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries]
 
 
 # ---------------------------------------------------------------------------
