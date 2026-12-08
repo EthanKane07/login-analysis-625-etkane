@@ -1,0 +1,5 @@
+Holiday,Date,Weekday,ActualLogins,Baseline,Difference,PctOfBaseline,BaselineMethod,BaselineDays
+Memorial Day,2022-05-30,Monday,164,8094.8,-7930.8,2.03,"Mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, excluding the 4 holidays",28
+Independence Day,2022-07-04,Monday,8533,8094.8,438.2,105.41,"Mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, excluding the 4 holidays",28
+Labor Day,2022-09-05,Monday,169,8094.8,-7925.8,2.09,"Mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, excluding the 4 holidays",28
+Thanksgiving,2022-11-24,Thursday,180,8003.7,-7823.7,2.25,"Mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, excluding the 4 holidays",29

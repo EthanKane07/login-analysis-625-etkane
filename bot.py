@@ -750,9 +750,102 @@ def part4_gap_neighbors(log, emp, facts):
                  "(one row per backward-time entry).")
 
 
+HOLIDAYS = {
+    "Memorial Day": "2022-05-30",
+    "Independence Day": "2022-07-04",
+    "Labor Day": "2022-09-05",
+    "Thanksgiving": "2022-11-24",
+}
+# 31 Mondays - 3 Monday holidays = 28; 30 Thursdays - Thanksgiving = 29
+EXPECTED_BASELINE_DAYS = {"Monday": 28, "Thursday": 29}
+
+
+def part5_holidays(log, emp, facts):
+    """Part 5: holiday logins vs. baseline A (mean of the same weekday, holidays excluded)."""
+    daily = log.groupby("Date").size()
+    first, last = daily.index.min(), daily.index.max()
+    hol_dates = {name: pd.Timestamp(d) for name, d in HOLIDAYS.items()}
+    for name, d in hol_dates.items():
+        if not (first <= d <= last):
+            sys.exit(f"ERROR: {name} ({d:%Y-%m-%d}) is outside the data's date range.")
+
+    non_holiday = daily[~daily.index.isin(list(hol_dates.values()))]
+    method = (f"Mean daily attempts on the same weekday, {first:%Y-%m-%d} to {last:%Y-%m-%d}, "
+              "excluding the 4 holidays")
+
+    rows = []
+    for name, d in hol_dates.items():
+        weekday = d.day_name()
+        same = non_holiday[non_holiday.index.day_name() == weekday]
+        if len(same) != EXPECTED_BASELINE_DAYS[weekday]:
+            sys.exit(f"ERROR: {name} baseline uses {len(same)} {weekday}s; "
+                     f"expected {EXPECTED_BASELINE_DAYS[weekday]}.")
+        baseline = same.mean()  # unrounded; Difference and PctOfBaseline use this
+        actual = int(daily.get(d, 0))
+        rows.append({
+            "Holiday": name,
+            "Date": d.strftime("%Y-%m-%d"),
+            "Weekday": weekday,
+            "ActualLogins": actual,
+            "Baseline": round(baseline, 1),
+            "Difference": round(actual - baseline, 1),
+            "PctOfBaseline": round(actual / baseline * 100, 2),
+            "BaselineMethod": method,
+            "BaselineDays": len(same),
+        })
+    out = pd.DataFrame(rows)
+    name = save_csv(out, "holiday_summary.csv")
+
+    # "Closed day" reference: weekend averages (no holiday falls on a weekend)
+    sat = non_holiday[non_holiday.index.day_name() == "Saturday"]
+    sun = non_holiday[non_holiday.index.day_name() == "Sunday"]
+
+    # Grouped bar chart: actual vs. baseline, with weekend reference lines
+    fig, ax = plt.subplots(figsize=(9, 5))
+    x = range(len(out))
+    w = 0.38
+    b1 = ax.bar([i - w / 2 for i in x], out["ActualLogins"], w, label="Actual logins", color="#C44E52")
+    b2 = ax.bar([i + w / 2 for i in x], out["Baseline"], w, label="Baseline (same-weekday mean)",
+                color="#4C72B0")
+    ax.bar_label(b1, labels=[f"{v:,}" for v in out["ActualLogins"]], padding=3, fontsize=9)
+    ax.bar_label(b2, labels=[f"{v:,.1f}" for v in out["Baseline"]], padding=3, fontsize=9)
+    ax.axhline(sat.mean(), color="gray", linestyle="--", linewidth=1)
+    ax.axhline(sun.mean(), color="gray", linestyle=":", linewidth=1)
+    label_box = dict(facecolor="white", edgecolor="none", alpha=0.9, pad=1.5)
+    ax.text(len(out) - 0.55, sat.mean(), f"avg Saturday {sat.mean():,.0f}", color="dimgray",
+            fontsize=8, ha="right", va="center", bbox=label_box)
+    ax.text(len(out) - 0.55, sun.mean(), f"avg Sunday {sun.mean():,.0f}", color="dimgray",
+            fontsize=8, ha="right", va="center", bbox=label_box)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([f"{h}\n{d} ({wd[:3]})" for h, d, wd in
+                        zip(out["Holiday"], out["Date"], out["Weekday"])], fontsize=9)
+    ax.set_ylabel("Login attempts")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_title("Holiday logins vs. same-weekday baseline (2022)")
+    ax.legend(loc="upper right", fontsize=8)
+    ax.margins(y=0.15)
+    chart = save_chart(fig, "part5_holidays_vs_baseline")
+
+    table = ["| Holiday | Date | Weekday | Actual logins | Baseline | Difference | % of baseline "
+             "| Baseline days |",
+             "|---|---|---|---:|---:|---:|---:|---:|"]
+    table += [f"| {r.Holiday} | {r.Date} | {r.Weekday} | {r.ActualLogins:,} | {r.Baseline:,.1f} | "
+              f"{r.Difference:,.1f} | {r.PctOfBaseline:.2f}% | {r.BaselineDays} |"
+              for r in out.itertuples()]
+
+    facts.add(5, "### Holiday logins vs. baseline")
+    facts.add(5, f"Baseline: {method[0].lower() + method[1:]}. All four holidays fall on weekdays, so "
+                 "each is compared with its own weekday (three Mondays, one Thursday).")
+    facts.add(5, "\n".join(table))
+    facts.add(5, f"\"Closed day\" reference: average Saturday {sat.mean():,.1f} attempts "
+                 f"({len(sat)} days); average Sunday {sun.mean():,.1f} attempts ({len(sun)} days).")
+    facts.add(5, f"![Holiday logins vs. same-weekday baseline]({chart})")
+    facts.add(5, f"Data: `{name}`.")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
          part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries,
-         part4_gap_neighbors]
+         part4_gap_neighbors, part5_holidays]
 
 
 # ---------------------------------------------------------------------------

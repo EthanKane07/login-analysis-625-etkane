@@ -251,7 +251,22 @@ Full detail: `gap_neighbors.csv` (one row per gap) and `backward_time_rows.csv` 
 
 ## Part 5 - Holidays
 
-_Not computed yet._
+### Holiday logins vs. baseline
+
+Baseline: mean daily attempts on the same weekday, 2022-05-01 to 2022-11-30, excluding the 4 holidays. All four holidays fall on weekdays, so each is compared with its own weekday (three Mondays, one Thursday).
+
+| Holiday | Date | Weekday | Actual logins | Baseline | Difference | % of baseline | Baseline days |
+|---|---|---|---:|---:|---:|---:|---:|
+| Memorial Day | 2022-05-30 | Monday | 164 | 8,094.8 | -7,930.8 | 2.03% | 28 |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 8,094.8 | 438.2 | 105.41% | 28 |
+| Labor Day | 2022-09-05 | Monday | 169 | 8,094.8 | -7,925.8 | 2.09% | 28 |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 8,003.7 | -7,823.7 | 2.25% | 29 |
+
+"Closed day" reference: average Saturday 1,998.4 attempts (30 days); average Sunday 717.2 attempts (31 days).
+
+![Holiday logins vs. same-weekday baseline](charts/part5_holidays_vs_baseline.png)
+
+Data: `holiday_summary.csv`.
 
 ## Part 6 - Travel distance
 
