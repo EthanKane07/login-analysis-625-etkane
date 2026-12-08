@@ -23,6 +23,7 @@ import matplotlib.ticker  # noqa: E402,F401
 
 matplotlib.use("Agg")  # non-interactive backend: charts are saved to files only
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -939,9 +940,150 @@ def part5_july4_breakdown(log, emp, facts):
                  "neighbor entry dated 2022-07-04.")
 
 
+EARTH_RADIUS_MILES = 3958.8
+FLAG_MPH = 75      # faster than you could sustain by car
+FLAG_MILES = 100   # floor so approximate lat/long does not create false flags
+
+
+def haversine_miles(lat1, lon1, lat2, lon2):
+    lat1, lon1, lat2, lon2 = (np.radians(x) for x in (lat1, lon1, lat2, lon2))
+    h = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_MILES * np.arcsin(np.sqrt(h))
+
+
+def us_login_pairs(log):
+    """Consecutive logins per user (all countries, failures included), kept only where both are U.S."""
+    s = log.sort_values(["UserName", "LoginDateTime", "LogEntry"], kind="mergesort").reset_index(drop=True)
+    prev = s.shift(1)
+    keep = (s["UserName"] == prev["UserName"]) & (s["Country"] == "United States") & \
+           (prev["Country"] == "United States")
+    a, b = prev[keep], s[keep]
+    pairs = pd.DataFrame({
+        "UserName": b["UserName"].to_numpy(),
+        "LogEntry1": a["LogEntry"].astype(int).to_numpy(),
+        "LogEntry2": b["LogEntry"].to_numpy(),
+        "LoginDateTime1": a["LoginDateTime"].to_numpy(),
+        "LoginDateTime2": b["LoginDateTime"].to_numpy(),
+        "State1": a["State"].to_numpy(),
+        "Latitude1": a["Latitude"].to_numpy(),
+        "Longitude1": a["Longitude"].to_numpy(),
+        "State2": b["State"].to_numpy(),
+        "Latitude2": b["Latitude"].to_numpy(),
+        "Longitude2": b["Longitude"].to_numpy(),
+    })
+    pairs["DistanceMiles"] = haversine_miles(pairs["Latitude1"], pairs["Longitude1"],
+                                             pairs["Latitude2"], pairs["Longitude2"])
+    pairs["HoursElapsed"] = (pairs["LoginDateTime2"] - pairs["LoginDateTime1"]).dt.total_seconds() / 3600
+    # Zero-time rule: infinite speed if distance > FLAG_MILES, otherwise no speed (cannot be flagged)
+    pos = pairs["HoursElapsed"] > 0
+    mph = pd.Series(np.nan, index=pairs.index)
+    mph[pos] = pairs.loc[pos, "DistanceMiles"] / pairs.loc[pos, "HoursElapsed"]
+    mph[~pos & (pairs["DistanceMiles"] > FLAG_MILES)] = np.inf
+    pairs["ImpliedMPH"] = mph
+    pairs["SameDay"] = pairs["LoginDateTime1"].dt.normalize() == pairs["LoginDateTime2"].dt.normalize()
+    return pairs
+
+
+def part6_travel(log, emp, facts):
+    """Part 6: consecutive U.S. logins per user that are too far apart for the time between them."""
+    pairs = us_login_pairs(log)
+    if pairs[["DistanceMiles", "HoursElapsed"]].isna().any().any():
+        sys.exit("ERROR: a U.S. login pair has a blank distance or elapsed time.")
+    if (pairs["HoursElapsed"] < 0).any():
+        sys.exit("ERROR: a U.S. login pair has negative elapsed time.")
+
+    def flagged(mph, miles):
+        return pairs[(pairs["ImpliedMPH"] > mph) & (pairs["DistanceMiles"] > miles)]
+
+    flags = flagged(FLAG_MPH, FLAG_MILES).sort_values(
+        ["UserName", "LoginDateTime1", "LogEntry1"], kind="mergesort").reset_index(drop=True)
+    if not ((flags["ImpliedMPH"] > FLAG_MPH) & (flags["DistanceMiles"] > FLAG_MILES)).all():
+        sys.exit("ERROR: a flagged pair does not meet the threshold.")
+    n_same_day = int(flags["SameDay"].sum())
+    if n_same_day > len(flags):
+        sys.exit("ERROR: same-day count exceeds flagged count.")
+    strict = flagged(600, 100)
+    loose = flagged(50, 100)
+
+    out = flags.copy()
+    for c in ["LoginDateTime1", "LoginDateTime2"]:
+        out[c] = out[c].dt.strftime("%Y-%m-%d %H:%M:%S")
+    out["DistanceMiles"] = out["DistanceMiles"].round(2)
+    out["HoursElapsed"] = out["HoursElapsed"].round(2)
+    out["ImpliedMPH"] = out["ImpliedMPH"].round(1)
+    name = save_csv(out, "distance_flags.csv")
+
+    finite = pairs[np.isfinite(pairs["ImpliedMPH"])]
+    fastest = finite.sort_values(["ImpliedMPH", "UserName"], ascending=[False, True],
+                                 kind="mergesort").iloc[0]
+    n_zero = int((pairs["HoursElapsed"] == 0).sum())
+    n_zero_far = int(((pairs["HoursElapsed"] == 0) & (pairs["DistanceMiles"] > FLAG_MILES)).sum())
+
+    # Scatter: hours (0-48, linear) vs. miles; all pairs gray, flagged red, threshold boundary dashed
+    x_max = 48
+    shown = pairs[pairs["HoursElapsed"] <= x_max]
+    fig, ax = plt.subplots(figsize=(9, 5.5))
+    ax.scatter(shown["HoursElapsed"], shown["DistanceMiles"], s=1, color="#BBBBBB", alpha=0.5,
+               linewidths=0, rasterized=True, label=f"All U.S. pairs ({len(shown):,} shown)")
+    ax.scatter(flags["HoursElapsed"], flags["DistanceMiles"], s=22, color="#C44E52",
+               edgecolors="white", linewidths=0.4, zorder=3,
+               label=f"Flagged: >{FLAG_MPH} mph and >{FLAG_MILES} mi ({len(flags):,})")
+    hx = [0, FLAG_MILES / FLAG_MPH, x_max]
+    ax.plot(hx, [FLAG_MILES, FLAG_MILES, FLAG_MPH * x_max], linestyle="--", color="black",
+            linewidth=1, label=f"Threshold: miles = {FLAG_MPH} x hours (floor {FLAG_MILES} mi)")
+    ax.set_xlim(0, x_max)
+    ax.set_ylim(0, max(pairs["DistanceMiles"].max() * 1.08, FLAG_MILES * 2))
+    ax.set_xticks(range(0, x_max + 1, 6))
+    ax.set_xlabel("Hours elapsed since the user's previous login")
+    ax.set_ylabel("Distance from previous login (miles)")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    ax.set_title("Consecutive U.S. logins: distance vs. time between them")
+    ax.legend(loc="upper right", fontsize=8, markerscale=1.5)
+    hidden_flags = int((flags["HoursElapsed"] > x_max).sum())
+    ax.text(0.99, 0.02, f"{len(pairs) - len(shown):,} pairs more than {x_max} h apart not shown "
+            f"({hidden_flags} of them flagged)", transform=ax.transAxes, ha="right", fontsize=7,
+            color="gray")
+    chart = save_chart(fig, "part6_distance_vs_time")
+
+    by_user = flags["UserName"].value_counts()
+    user_txt = ", ".join(f"{u} ({c})" for u, c in by_user.items()) or "none"
+    head = ["| UserName | LogEntry1 | LogEntry2 | LoginDateTime1 | LoginDateTime2 | State1 | State2 "
+            "| Miles | Hours | MPH | SameDay |",
+            "|---|---:|---:|---|---|---|---|---:|---:|---:|---|"]
+    head += [f"| {r.UserName} | {r.LogEntry1} | {r.LogEntry2} | {r.LoginDateTime1} | {r.LoginDateTime2} "
+             f"| {r.State1} | {r.State2} | {r.DistanceMiles:,.2f} | {r.HoursElapsed:.2f} | "
+             f"{r.ImpliedMPH:.1f} | {r.SameDay} |" for r in out.head(10).itertuples()]
+
+    facts.add(6, "### Travel distance between consecutive U.S. logins")
+    facts.add(6, "Method: all logins are paired with the same user's previous login (sorted by "
+                 "LoginDateTime, then LogEntry), then only pairs where **both** logins are in the U.S. are "
+                 "kept, so a foreign login in between breaks the chain. Failed attempts are included. "
+                 f"Distance uses the haversine formula (Earth radius {EARTH_RADIUS_MILES:,} miles). "
+                 f"Zero elapsed time: speed is infinite if the distance is over {FLAG_MILES} miles, "
+                 f"otherwise no speed is computed ({n_zero:,} zero-time pairs, {n_zero_far} over "
+                 f"{FLAG_MILES} miles). U.S. pairs analyzed: **{len(pairs):,}**.")
+    facts.add(6, f"**Threshold:** ImpliedMPH > {FLAG_MPH} **and** DistanceMiles > {FLAG_MILES}. "
+                 f"Over {FLAG_MPH} mph is faster than anyone could sustain by car, so a pair above it "
+                 "implies a flight, a VPN or location error, or more than one person using the account. "
+                 f"The {FLAG_MILES}-mile floor keeps approximate lat/long from creating false flags.")
+    facts.add(6, f"- **Flagged pairs: {len(flags):,}** (users: {user_txt})\n"
+                 f"- **Same-day flagged pairs: {n_same_day:,}**\n"
+                 f"- Maximum implied speed in the data: {fastest.ImpliedMPH:.1f} mph "
+                 f"({fastest.UserName}, {fastest.State1} to {fastest.State2}, "
+                 f"{fastest.DistanceMiles:,.0f} miles in {fastest.HoursElapsed:.2f} hours)\n"
+                 f"- Under a stricter >600 mph and >100 mile rule (faster than a commercial jet): "
+                 f"{len(strict):,} pairs\n"
+                 f"- Sensitivity check, >50 mph and >100 miles: {len(loose):,} pairs from "
+                 f"{loose['UserName'].nunique()} users")
+    facts.add(6, "**First 10 flagged pairs:**\n\n" + "\n".join(head))
+    facts.add(6, f"Full list: `{name}`.")
+    facts.add(6, f"![Consecutive U.S. logins: distance vs. time between them]({chart})")
+
+
 PARTS = [part2_basics, part3_employee_logins, part3_failure_rates, part3_post_termination,
          part3_stale_accounts, part3_unmatched_usernames, part4_missing_entries,
-         part4_gap_neighbors, part5_holidays, part5_july4_breakdown]
+         part4_gap_neighbors, part5_holidays, part5_july4_breakdown, part6_travel]
 
 
 # ---------------------------------------------------------------------------
